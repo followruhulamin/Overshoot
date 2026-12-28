@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="body" gradientUnits="userSpaceOnUse" x1="0" y1="100" x2="0" y2="924">
+      <stop offset="0" stop-color="#3a3a3a"/><stop offset="1" stop-color="#161616"/>
+    </linearGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".4" stop-color="#fff" stop-opacity=".05"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#body)"/>
+  <rect x="103" y="103" width="818" height="818" rx="183" fill="none" stroke="url(#edge)" stroke-width="6"/>
+  <!-- the thing being pointed at -->
+  <path d="M438 412c0-22 24-36 43-25l190 110c19 11 19 38 0 49L481 656c-19 11-43-3-43-25z" fill="#f4f4f4"/>
+  <!-- circled by hand, the way film editors marked a frame with a grease pencil -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M416 294C430 292 472 284 499 286C526 288 552 297 576 306C600 316 622 328 643 342C665 355 685 369 704 387C724 405 744 425 758 448C772 472 785 501 789 529C792 557 789 590 778 617C768 644 748 671 727 692C705 712 677 727 650 739C623 750 594 756 565 760C537 763 509 764 481 760C453 757 425 751 399 741C373 730 347 715 326 697C305 679 287 655 273 631C259 607 250 579 245 551C240 524 239 494 243 465C247 437 255 407 269 381C283 355 303 330 326 309C349 288 376 269 406 256C435 243 468 235 501 231C535 227 569 228 604 233C640 237 695 252 714 256" stroke="#ff3d8b" stroke-width="50"/>
+    <path d="M300 336C309 328 332 302 350 289C369 275 390 263 412 253C434 244 457 238 481 234C505 230 530 228 556 229C581 229 606 232 633 237C659 241 700 253 714 256" stroke="url(#body)" stroke-width="78" stroke-linecap="butt"/>
+    <path d="M300 336C309 328 332 302 350 289C369 275 390 263 412 253C434 244 457 238 481 234C505 230 530 228 556 229C581 229 606 232 633 237C659 241 700 253 714 256" stroke="#ff3d8b" stroke-width="50"/>
+  </g>
+</svg>

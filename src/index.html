@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Overshoot</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="main.js"></script>
+  </head>
+  <body data-view="starting">
+    <header data-tauri-drag-region>
+      <p data-tauri-drag-region>
+        <strong id="title" data-tauri-drag-region></strong>
+        <span id="facts" data-tauri-drag-region></span>
+      </p>
+      <button id="update-pill" class="keep-visible" hidden></button>
+      <button id="updates-btn" class="keep-visible subtle" title="Software Update &amp; Settings (⌘,)">v0.1.0</button>
+      <button id="open" title="Open another video (⌘O)">Open video…</button>
+      <button id="save" class="main" title="Save the review for your AI agent (⌘S)">Save review</button>
+    </header>
+
+    <main id="welcome">
+      <h1>
+        Drop a video here
+        <svg viewBox="0 0 520 150" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M348 17C236 2 74 10 30 58c-40 46 58 78 214 80 158 2 258-26 252-74C490 22 356 6 214 14" />
+        </svg>
+      </h1>
+      <p>Click anything that needs fixing and say what’s wrong. Overshoot saves it as a review your AI agent can follow.</p>
+      <button id="open-first" class="main">Open video…</button>
+      <small>MP4, MOV or M4V</small>
+    </main>
+
+    <div id="work">
+      <section id="stage" aria-label="Video">
+        <div id="frame">
+          <video id="video" playsinline disablepictureinpicture></video>
+          <canvas id="marks"></canvas>
+        </div>
+        <form id="composer" hidden>
+          <p><time id="when"></time> <span id="nudge">Click the video to point at a spot</span></p>
+          <textarea id="text" rows="3" placeholder="What should change?" aria-label="Comment"></textarea>
+          <fieldset>
+            <label><input type="radio" name="must" value="yes" />Must fix</label>
+            <label><input type="radio" name="must" value="no" />Nice to have</label>
+          </fieldset>
+          <div class="row">
+            <button type="button" id="cancel" title="Cancel (Esc)">Cancel</button>
+            <button id="add" class="main" title="Enter. Use ⇧Enter for a new line.">Add comment</button>
+          </div>
+        </form>
+      </section>
+
+      <aside>
+        <h2>Comments <span id="count"></span></h2>
+        <ol id="list"></ol>
+        <div id="guide">
+          <p>Click the video to point at something, or drag a box around it.</p>
+          <dl>
+            <div><dt><kbd>Space</kbd></dt><dd>Play or pause</dd></div>
+            <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>One frame, with <kbd>⇧</kbd> ten</dd></div>
+            <div><dt><kbd>C</kbd></dt><dd>Comment on the whole frame</dd></div>
+            <div><dt><kbd>I</kbd> <kbd>O</kbd></dt><dd>Start and end of a part, for things that move</dd></div>
+          </dl>
+        </div>
+      </aside>
+
+      <footer>
+        <div class="controls">
+          <button id="back" class="icon" title="One frame back (←)" aria-label="One frame back">
+            <svg viewBox="0 0 16 16"><path d="M11 3.5v9L5 8z" /><path d="M3 3.5h1.5v9H3z" /></svg>
+          </button>
+          <button id="play" class="icon" title="Play or pause (Space)" aria-label="Play">
+            <svg viewBox="0 0 16 16"><path class="when-still" d="M4 2.5v11l9.5-5.5z" /><path class="when-playing" d="M3.5 2.5h3v11h-3zm6 0h3v11h-3z" /></svg>
+          </button>
+          <button id="next" class="icon" title="One frame forward (→)" aria-label="One frame forward">
+            <svg viewBox="0 0 16 16"><path d="M5 3.5v9L11 8z" /><path d="M11.5 3.5H13v9h-1.5z" /></svg>
+          </button>
+          <output id="clock"></output>
+          <output id="number"></output>
+          <span class="space"></span>
+          <button id="whole" title="Comment without pointing at a spot (C)">Comment on this frame</button>
+          <button id="part" title="For things that move: mark where it starts (I), then where it ends (O)">Mark a part</button>
+        </div>
+        <div id="timeline" role="slider" tabindex="0" aria-label="Position in the video" aria-valuemin="0">
+          <div id="ticks"></div>
+          <div id="film"></div>
+          <div id="range" hidden></div>
+          <div id="needle"></div>
+        </div>
+      </footer>
+    </div>
+
+    <div id="landing" hidden>Drop to open</div>
+    <div id="toast" role="status" hidden><span></span><button hidden>Undo</button></div>
+
+    <dialog id="ask">
+      <h2></h2>
+      <p></p>
+      <div class="row"><button value="no"></button><button value="yes" class="main" autofocus></button></div>
+    </dialog>
+
+    <dialog id="saved">
+      <h2>Review saved</h2>
+      <p>The message for your agent is copied. Paste it into Claude or any other AI agent.</p>
+      <pre id="message"></pre>
+      <div class="row">
+        <button id="reveal">Show in Finder</button>
+        <button id="copy">Copy again</button>
+        <button id="done" class="main" autofocus>Done</button>
+      </div>
+    </dialog>
+
+    <dialog id="update-modal" class="updater-dialog">
+      <div class="updater-head">
+        <div>
+          <div class="updater-title-row">
+            <h2>Software Update Available</h2>
+            <span class="updater-badge">New</span>
+          </div>
+          <p class="updater-sub">A new version of Overshoot is ready to install</p>
+        </div>
+        <button id="update-close" class="icon-close" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div class="updater-body">
+        <div class="version-compare">
+          <div>
+            <small>CURRENT VERSION</small>
+            <strong id="update-current-ver">v0.1.0</strong>
+          </div>
+          <span class="arrow" aria-hidden="true">→</span>
+          <div class="right">
+            <small class="accent">LATEST RELEASE</small>
+            <strong id="update-latest-ver" class="accent">v0.1.0</strong>
+          </div>
+        </div>
+
+        <div id="update-notes-wrap" class="notes-wrap" hidden>
+          <div class="notes-head">
+            <span>Release Notes</span>
+            <span id="update-date"></span>
+          </div>
+          <div id="update-notes" class="notes-box"></div>
+        </div>
+
+        <div id="update-progress" class="progress-box" hidden>
+          <div class="progress-head">
+            <span id="update-progress-label">Connecting...</span>
+            <span id="update-progress-pct" class="mono">0%</span>
+          </div>
+          <div class="progress-track"><div id="update-progress-bar" class="progress-fill"></div></div>
+          <div id="update-progress-bytes" class="progress-bytes mono" hidden></div>
+        </div>
+
+        <div id="update-error" class="error-box" hidden>
+          <strong>Update Error</strong>
+          <p id="update-error-text"></p>
+          <button id="update-error-manual" type="button">Download manually</button>
+        </div>
+      </div>
+
+      <div class="updater-foot">
+        <button id="update-manual" type="button" class="link-btn" title="Download the .zip release directly in your browser">Download Manually</button>
+        <div class="row">
+          <button id="update-later" type="button">Remind Me Later</button>
+          <button id="update-install" type="button" class="main">Update &amp; Restart</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="updates-settings" class="updater-dialog wide">
+      <div class="updater-head">
+        <div>
+          <h2>Software Update</h2>
+          <p class="updater-sub">Keep Overshoot up to date from GitHub Releases.</p>
+        </div>
+        <button id="us-close" class="icon-close" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div class="updater-body">
+        <div id="us-available" class="updater-card" hidden>
+          <div class="us-avail-top">
+            <div>
+              <div class="updater-title-row">
+                <strong id="us-avail-title">Overshoot</strong>
+                <span class="updater-badge">New Release</span>
+              </div>
+              <small id="us-avail-current"></small>
+            </div>
+            <div id="us-avail-actions" class="row">
+              <button id="us-avail-manual" type="button">Download Manually (.zip)</button>
+              <button id="us-avail-install" type="button" class="main">Download &amp; Restart</button>
+            </div>
+          </div>
+
+          <div id="us-avail-notes-wrap" class="notes-wrap" hidden>
+            <div class="notes-head"><span>What’s New</span></div>
+            <div id="us-avail-notes" class="notes-box"></div>
+          </div>
+
+          <div id="us-progress" class="progress-box" hidden>
+            <div class="progress-head">
+              <span id="us-progress-label">Connecting...</span>
+              <span id="us-progress-pct" class="mono">0%</span>
+            </div>
+            <div class="progress-track"><div id="us-progress-bar" class="progress-fill"></div></div>
+            <div id="us-progress-bytes" class="progress-bytes mono" hidden></div>
+          </div>
+
+          <div id="us-error" class="error-box" hidden>
+            <strong>Update Error</strong>
+            <p id="us-error-text"></p>
+            <button id="us-error-manual" type="button">Download manually</button>
+          </div>
+        </div>
+
+        <div id="us-status" class="updater-card us-status-row">
+          <div class="us-status-left">
+            <div id="us-status-icon" class="status-icon" data-tone="ok">✓</div>
+            <div>
+              <div class="updater-title-row">
+                <strong id="us-status-title">Overshoot is up to date</strong>
+                <span id="us-status-version" class="ver-pill">v0.1.0</span>
+              </div>
+              <small id="us-status-detail">Never checked</small>
+            </div>
+          </div>
+          <button id="us-check-btn" type="button">Check for Updates</button>
+        </div>
+
+        <div class="updater-card prefs-card">
+          <h3>Automatic Update Preferences</h3>
+
+          <div class="pref-row">
+            <div>
+              <strong>Automatically Check for Updates</strong>
+              <small>Periodically query GitHub Releases for new Overshoot versions</small>
+            </div>
+            <button id="us-toggle-check" class="switch" type="button" role="switch" aria-checked="true" aria-label="Automatically check for updates"><span></span></button>
+          </div>
+
+          <div class="pref-row">
+            <div>
+              <strong>Check Frequency</strong>
+              <small>Choose how often Overshoot automatically checks for releases</small>
+            </div>
+            <select id="us-frequency" aria-label="Check frequency">
+              <option value="daily">Every Day</option>
+              <option value="weekly">Every Week</option>
+              <option value="monthly">Every Month</option>
+              <option value="never">Never (Turn off auto-check)</option>
+            </select>
+          </div>
+
+          <div class="pref-row">
+            <div>
+              <strong>Update App Automatically</strong>
+              <small>Download and apply stable background updates automatically</small>
+            </div>
+            <button id="us-toggle-auto" class="switch" type="button" role="switch" aria-checked="true" aria-label="Update app automatically"><span></span></button>
+          </div>
+        </div>
+
+        <div class="updater-card security-row">
+          <small>All updates are cryptographically signed with Minisign verification.</small>
+          <button id="us-github-links" type="button" class="link-btn">View GitHub Releases ↗</button>
+        </div>
+      </div>
+    </dialog>
+  </body>
+</html>

@@ -1,0 +1,8 @@
+Spark/
+node_modules/
+release/
+src-tauri/target/
+src-tauri/gen/
+.DS_Store
+*.sig
+latest.json

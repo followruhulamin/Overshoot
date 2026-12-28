@@ -1,8 +1,9 @@
-# Overshoot v0.2.0
+# Overshoot v0.2.1
 
-Overshoot used to review finished videos. Now you can make them in it too: you change words, fonts, colours and timing by hand, and your AI agent works in the same files.
+Fixed: a video that was opened on its own could not be closed. Now the Home button at the top left brings you back to the first screen, and so does File › Close Project or Video. Your comments stay with the video.
 
-What's new:
+New since 0.2: Overshoot used to review finished videos. Now you can make them in it too. You change words, fonts, colours and timing by hand, and your AI agent works in the same files.
+
 
 - Projects: choose a folder and it becomes a project. Files that are in it already get sorted, and you can put them back.
 - Script: write the script and your notes in the app.

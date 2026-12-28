@@ -49,7 +49,7 @@ Overshoot was an app to review finished videos. Now it is also the place where t
 ### Next
 
 1. **Try it on a real project** and fix what gets in the way.
-2. **Release a new version**: bring the branch `motion-and-video-editor` into `main`, write the release notes, then run `release.sh`.
+2. **Release a new version**: write the release notes, then run `release.sh`.
 3. **Decide about Intel Macs.** The release script only builds for Apple silicon, but `RELEASE_NOTES.md` and the update file also promise Intel. Either build for both, or take the promise out.
 4. **Try by hand what no test covers yet:** moving a file to the Bin, the message about a new version, and zooming with the trackpad.
 

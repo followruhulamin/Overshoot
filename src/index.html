@@ -6,37 +6,219 @@
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="main.js"></script>
   </head>
-  <body data-view="starting">
+  <body data-view="starting" data-video="none" data-side="files">
     <header data-tauri-drag-region>
-      <p data-tauri-drag-region>
-        <strong id="title" data-tauri-drag-region></strong>
-        <span id="facts" data-tauri-drag-region></span>
-      </p>
-      <button id="update-pill" class="keep-visible" hidden></button>
-      <button id="updates-btn" class="keep-visible subtle" title="Software Update &amp; Settings (⌘,)">v0.1.0</button>
-      <button id="open" title="Open another video (⌘O)">Open video…</button>
-      <button id="save" class="main" title="Save the review for your AI agent (⌘S)">Save review</button>
+      <div class="side" data-tauri-drag-region>
+        <button id="project" title="This project"><span data-icon="folder"></span><span id="project-name"></span><span data-icon="down" data-size="10"></span></button>
+        <p data-tauri-drag-region>
+          <strong id="title" data-tauri-drag-region></strong>
+          <span id="facts" data-tauri-drag-region></span>
+        </p>
+      </div>
+      <nav id="tabs" role="tablist" aria-label="Steps">
+        <button role="tab" data-tab="script" title="Script (⌘1)">Script</button>
+        <button role="tab" data-tab="edit" title="Edit (⌘2)">Edit</button>
+        <button role="tab" data-tab="review" title="Review (⌘3)">Review</button>
+      </nav>
+      <div class="side end" data-tauri-drag-region>
+        <button id="update-pill" hidden></button>
+        <button id="updates-btn" class="subtle" title="Software Update &amp; Settings (⌘,)">v0.1.0</button>
+        <button id="open" title="Review another video (⌘O)">Open video…</button>
+        <button id="save" title="Save the review for your AI agent (⌘S)">Save review</button>
+        <button id="render" class="main" title="Make the video (⌘R)">Render…</button>
+        <div id="rendering" role="status" hidden>
+          <span id="rendering-text"></span>
+          <button id="rendering-stop" class="icon" title="Stop rendering" aria-label="Stop rendering" data-icon="close" data-size="12"></button>
+        </div>
+      </div>
     </header>
 
-    <main id="welcome">
-      <h1>
-        Drop a video here
-        <svg viewBox="0 0 520 150" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M348 17C236 2 74 10 30 58c-40 46 58 78 214 80 158 2 258-26 252-74C490 22 356 6 214 14" />
-        </svg>
-      </h1>
-      <p>Click anything that needs fixing and say what’s wrong. Overshoot saves it as a review your AI agent can follow.</p>
-      <button id="open-first" class="main">Open video…</button>
-      <small>MP4, MOV or M4V</small>
+    <!-- The first screen -->
+    <main id="home">
+      <div>
+        <h1>
+          Drop a folder or a video here
+          <svg viewBox="0 0 520 150" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M348 17C236 2 74 10 30 58c-40 46 58 78 214 80 158 2 258-26 252-74C490 22 356 6 214 14" />
+          </svg>
+        </h1>
+        <div id="ways">
+          <section>
+            <h2>Make a video</h2>
+            <p>Choose a folder and it becomes a project. You change words, fonts and timing by hand, and your AI agent works in the same files.</p>
+            <button id="home-project" class="main" title="New or open project (⇧⌘O)">Choose folder…</button>
+          </section>
+          <section>
+            <h2>Review a video</h2>
+            <p>Click anything that needs fixing and say what’s wrong. Overshoot saves it as a review your AI agent can follow.</p>
+            <button id="home-video" title="Open video (⌘O)">Open video…</button>
+          </section>
+        </div>
+        <section id="recent" hidden>
+          <h2>Recent projects</h2>
+          <div id="recent-list"></div>
+        </section>
+      </div>
+      <button id="home-about" class="subtle">About Overshoot</button>
     </main>
 
+    <!-- Script: the Markdown files of the project -->
+    <div id="script">
+      <aside aria-label="Texts">
+        <div class="bar">
+          <h2>Texts</h2>
+          <button id="script-new" class="icon" title="New text" aria-label="New text" data-icon="plus"></button>
+        </div>
+        <nav id="script-files"></nav>
+        <div class="foot"><button id="script-hand">Hand to AI agent…</button></div>
+      </aside>
+      <div id="script-empty" hidden>
+        <h2>Start with what you want to say</h2>
+        <p>Write the script, the idea and the look here in Markdown. Your AI agent reads it before it makes anything.</p>
+        <button id="script-first" class="main">New text</button>
+      </div>
+      <section id="script-body" hidden>
+        <div class="bar">
+          <div id="script-tools" class="group">
+            <button data-tool="heading" title="Heading">H</button>
+            <button data-tool="bold" class="letter-b" title="Bold (⌘B)">B</button>
+            <button data-tool="italic" class="letter-i" title="Italic (⌘I)">I</button>
+            <button data-tool="list" title="List">List</button>
+            <button data-tool="task" title="List to check off">To do</button>
+            <button data-tool="table" title="Table with times, words and pictures">Table</button>
+          </div>
+          <span id="script-count"></span>
+          <div id="script-look" class="group" aria-label="What shows">
+            <button data-look="write">Write</button>
+            <button data-look="both">Both</button>
+            <button data-look="read">Read</button>
+          </div>
+        </div>
+        <div id="script-sides">
+          <textarea id="script-text" autocorrect="off" placeholder="Write the script here…" aria-label="Text of this file"></textarea>
+          <article id="script-paper"></article>
+        </div>
+      </section>
+    </div>
+
+    <!-- Edit: the files, the stage, the timeline and everything about what is selected -->
+    <div id="edit">
+      <aside id="library" aria-label="Files and comments">
+        <div class="sides">
+          <button data-side="files">Files</button>
+          <button data-side="comments">Comments <span id="notes-count"></span></button>
+        </div>
+        <div class="side-files">
+          <div id="files"></div>
+          <div class="foot">
+            <button id="files-add" title="Copy images, video, sound, fonts or 3D models into the project">Add files…</button>
+            <button id="files-new" title="A composition, a three.js scene or a Blender scene">New…</button>
+          </div>
+        </div>
+        <div class="side-comments">
+          <ol id="notes-list"></ol>
+          <div id="notes-guide">
+            <p>Click a spot in the video, say what should change, and hand all of it to your AI agent.</p>
+            <button id="notes-start">Comment on a spot</button>
+          </div>
+          <div class="foot"><button id="notes-hand" title="Saves the comments with pictures and copies a message">Hand to AI agent</button></div>
+        </div>
+      </aside>
+
+      <section id="middle" aria-label="Stage">
+        <div id="toolbar">
+          <nav id="trail" aria-label="Compositions"></nav>
+          <div class="group">
+            <button id="tool-select" title="Select (V)" aria-label="Select" aria-pressed="true" data-icon="select"></button>
+            <button id="tool-text" title="Text (T)" aria-label="Text" data-icon="text"></button>
+            <button id="tool-shape" title="Shapes" aria-label="Shapes"><span data-icon="shape"></span><span data-icon="down" data-size="10"></span></button>
+            <button id="tool-comment" title="Comment on a spot (C)" aria-label="Comment on a spot" data-icon="comment"></button>
+          </div>
+          <div class="end">
+            <button id="problems" hidden></button>
+            <button id="zoom" class="subtle" title="Zoom"></button>
+          </div>
+        </div>
+        <div id="room" data-tool="select">
+          <div id="paper"></div>
+          <svg id="over" aria-hidden="true"></svg>
+          <canvas id="spots"></canvas>
+          <div id="words" hidden></div>
+          <form id="note" class="comment-form" hidden>
+            <p><time id="note-when"></time> <span id="note-about"></span></p>
+            <textarea id="note-text" rows="3" placeholder="What should change?" aria-label="Comment"></textarea>
+            <fieldset>
+              <label><input type="radio" name="note-must" value="yes" />Must fix</label>
+              <label><input type="radio" name="note-must" value="no" />Nice to have</label>
+            </fieldset>
+            <div class="row">
+              <button type="button" id="note-cancel" title="Cancel (Esc)">Cancel</button>
+              <button id="note-add" class="main" title="Enter. Use ⇧Enter for a new line.">Add comment</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <aside id="inspector" aria-label="Settings of what is selected"></aside>
+
+      <section id="times" aria-label="Timeline">
+        <div id="times-edge" title="Pull to make the timeline taller"></div>
+        <div class="bar">
+          <button id="times-back" class="icon" title="One frame back (←)" aria-label="One frame back" data-icon="back"></button>
+          <button id="times-play" class="icon" title="Play or pause (Space)" aria-label="Play or pause"><span data-icon="play"></span><span data-icon="pause"></span></button>
+          <button id="times-next" class="icon" title="One frame forward (→)" aria-label="One frame forward" data-icon="next"></button>
+          <button id="loop" class="icon" title="Play again and again" aria-label="Play again and again" data-icon="loop"></button>
+          <input id="now" spellcheck="false" aria-label="Time" title="Type a time such as 4.5 or 1:04, or a frame such as 120f" />
+          <span id="now-frame"></span>
+          <span class="space"></span>
+          <button id="split" title="Split at the playhead (S)"><span data-icon="split"></span>Split</button>
+          <button id="precomp" title="Put the selected layers in a composition of their own (⇧⌘C)"><span data-icon="comp"></span>Precomp</button>
+          <span class="space"></span>
+          <button id="snap" class="icon" title="Jump to edges and to the playhead. ⌘ turns it off for a moment." aria-label="Jump to edges" data-icon="magnet"></button>
+          <input id="times-zoom" type="range" min="0" max="11" step="0.01" aria-label="Zoom of the timeline" />
+          <button id="times-fit" class="subtle" title="Show all of it (\)">Fit</button>
+        </div>
+        <div id="tracks">
+          <div id="tracks-inside">
+            <div id="ruler">
+              <div class="corner"></div>
+              <div id="ruler-lane">
+                <canvas id="scale"></canvas>
+                <div id="ruler-dots"></div>
+                <i id="knob"></i>
+              </div>
+            </div>
+            <div id="rows"></div>
+            <div id="end" title="The end. Pull it to make the composition longer or shorter."></div>
+            <div id="head"></div>
+            <div id="snap-line" hidden></div>
+            <div id="order-line" hidden></div>
+          </div>
+          <p id="empty-tracks" hidden>Nothing here yet. Press <kbd>T</kbd> for a text, <kbd>R</kbd> for a rectangle, or drop a file on the video.</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Review: a finished video, in a project next to its other renders -->
     <div id="work">
+      <aside id="renders" aria-label="Renders">
+        <h2>Renders</h2>
+        <ol id="renders-list"></ol>
+        <p id="renders-none">Every video you render shows up here.</p>
+      </aside>
+
+      <div id="nothing">
+        <h2>There is no video yet</h2>
+        <p>Render the project and it opens here, ready to comment on.</p>
+        <button id="nothing-render" class="main">Render…</button>
+      </div>
+
       <section id="stage" aria-label="Video">
         <div id="frame">
           <video id="video" playsinline disablepictureinpicture></video>
           <canvas id="marks"></canvas>
         </div>
-        <form id="composer" hidden>
+        <form id="composer" class="comment-form" hidden>
           <p><time id="when"></time> <span id="nudge">Click the video to point at a spot</span></p>
           <textarea id="text" rows="3" placeholder="What should change?" aria-label="Comment"></textarea>
           <fieldset>
@@ -50,7 +232,7 @@
         </form>
       </section>
 
-      <aside>
+      <aside id="comments">
         <h2>Comments <span id="count"></span></h2>
         <ol id="list"></ol>
         <div id="guide">
@@ -66,15 +248,9 @@
 
       <footer>
         <div class="controls">
-          <button id="back" class="icon" title="One frame back (←)" aria-label="One frame back">
-            <svg viewBox="0 0 16 16"><path d="M11 3.5v9L5 8z" /><path d="M3 3.5h1.5v9H3z" /></svg>
-          </button>
-          <button id="play" class="icon" title="Play or pause (Space)" aria-label="Play">
-            <svg viewBox="0 0 16 16"><path class="when-still" d="M4 2.5v11l9.5-5.5z" /><path class="when-playing" d="M3.5 2.5h3v11h-3zm6 0h3v11h-3z" /></svg>
-          </button>
-          <button id="next" class="icon" title="One frame forward (→)" aria-label="One frame forward">
-            <svg viewBox="0 0 16 16"><path d="M5 3.5v9L11 8z" /><path d="M11.5 3.5H13v9h-1.5z" /></svg>
-          </button>
+          <button id="back" class="icon" title="One frame back (←)" aria-label="One frame back" data-icon="back"></button>
+          <button id="play" class="icon" title="Play or pause (Space)" aria-label="Play"><span data-icon="play"></span><span data-icon="pause"></span></button>
+          <button id="next" class="icon" title="One frame forward (→)" aria-label="One frame forward" data-icon="next"></button>
           <output id="clock"></output>
           <output id="number"></output>
           <span class="space"></span>
@@ -90,13 +266,25 @@
       </footer>
     </div>
 
-    <div id="landing" hidden>Drop to open</div>
+    <div id="landing" hidden><span></span></div>
+    <div id="hint" hidden></div>
     <div id="toast" role="status" hidden><span></span><button hidden>Undo</button></div>
 
     <dialog id="ask">
       <h2></h2>
       <p></p>
       <div class="row"><button value="no"></button><button value="yes" class="main" autofocus></button></div>
+    </dialog>
+
+    <dialog id="name-it">
+      <form method="dialog">
+        <h2></h2>
+        <label class="line"><span></span><input spellcheck="false" autocomplete="off" /></label>
+        <div class="row">
+          <button type="button">Cancel</button>
+          <button value="yes" class="main"></button>
+        </div>
+      </form>
     </dialog>
 
     <dialog id="saved">
@@ -108,6 +296,75 @@
         <button id="copy">Copy again</button>
         <button id="done" class="main" autofocus>Done</button>
       </div>
+    </dialog>
+
+    <dialog id="create" class="wide">
+      <form id="create-form">
+        <h2 id="create-title"></h2>
+        <label class="line"><span>Name</span><input name="name" maxlength="80" spellcheck="false" autocomplete="off" /></label>
+        <div id="create-video">
+          <div id="create-sizes" role="radiogroup" aria-label="Size of the video"></div>
+          <div class="pair">
+            <label class="line"><span>Frame rate</span><select name="fps"></select></label>
+            <label class="line"><span>Length in seconds</span><input name="duration" inputmode="decimal" autocomplete="off" /></label>
+          </div>
+        </div>
+        <p id="create-found" hidden></p>
+        <div id="create-sort" hidden>
+          <label class="check"><input type="checkbox" name="sort" /><span id="create-sort-label"></span></label>
+          <details>
+            <summary><i data-icon="right" data-size="12"></i>Show what moves where</summary>
+            <ul id="create-moves"></ul>
+          </details>
+          <div id="create-stays"></div>
+        </div>
+        <div class="row">
+          <button type="button" id="create-cancel">Cancel</button>
+          <button id="create-go" class="main">Create project</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="render-dialog">
+      <form id="render-form">
+        <h2>Render the video</h2>
+        <label class="line"><span>Composition</span><select name="comp"></select></label>
+        <label class="line">
+          <span>Kind of file</span>
+          <select name="format">
+            <option value="h264">MP4, plays everywhere (H.264)</option>
+            <option value="hevc">MP4, smaller, for newer devices (HEVC)</option>
+            <option value="prores">MOV, best quality, for editing (ProRes 422 HQ)</option>
+            <option value="prores-alpha">MOV with a clear background (ProRes 4444)</option>
+          </select>
+        </label>
+        <div class="pair">
+          <label class="line">
+            <span>Size</span>
+            <select name="size">
+              <option value="0.5"></option>
+              <option value="1"></option>
+              <option value="2"></option>
+            </select>
+          </label>
+          <label class="line"><span>Name</span><input name="name" maxlength="80" spellcheck="false" autocomplete="off" /></label>
+        </div>
+        <label id="render-part" class="check" hidden><input type="checkbox" name="part" /><span>Only the part that is marked in the timeline</span></label>
+        <p id="render-facts"></p>
+        <div class="row">
+          <button type="button" id="render-cancel">Cancel</button>
+          <button id="render-go" class="main">Render</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="about">
+      <img src="icon.png" alt="" width="96" height="96" />
+      <h2>Overshoot</h2>
+      <p id="about-version"></p>
+      <p class="maker">Made by <strong>Ruhul Amin</strong><button id="about-site" type="button">www.ruhulamin.net</button></p>
+      <p class="thanks">With three.js (MIT), the Draco decoder (Apache 2.0) and Tauri (MIT).</p>
+      <div class="row"><button id="about-close" class="main" autofocus>Close</button></div>
     </dialog>
 
     <dialog id="update-modal" class="updater-dialog">

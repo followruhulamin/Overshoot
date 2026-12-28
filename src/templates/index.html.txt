@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{name}}</title>
+    <style>
+      #main { background: #14161a; color: #f4f4f4; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+    </style>
+  </head>
+  <body>
+    <div id="main" data-composition-id="main" data-width="{{width}}" data-height="{{height}}" data-fps="{{fps}}" data-duration="{{duration}}">
+      <div id="title" data-start="0" data-duration="{{duration}}" data-in="rise 0.8s expo-out word 0.08s" style="position: absolute; left: {{left}}px; top: {{top}}px; width: {{room}}px; font-size: {{size}}px; font-weight: 700; line-height: 1.15; text-align: center">{{name}}</div>
+    </div>
+  </body>
+</html>

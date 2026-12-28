@@ -20,8 +20,24 @@ pub struct Still {
     pub rgba: Vec<u8>,
 }
 
+impl Still {
+    /// How the window gets it: width and height (u32), its start time (f64), then RGBA.
+    pub fn bytes(&self) -> Vec<u8> {
+        [&(self.width as u32).to_le_bytes()[..], &(self.height as u32).to_le_bytes(), &self.time.to_le_bytes(), &self.rgba].concat()
+    }
+}
+
 /// The frame on screen at `time`. `longest` limits the longer side in pixels, 0 means full size.
 pub fn take(video: &Path, time: f64, longest: u32) -> Result<Still, String> {
+    shoot(video, time, longest, true)
+}
+
+/// A frame that is quick to reach, near `time`.
+pub fn near(video: &Path, time: f64, longest: u32) -> Result<Still, String> {
+    shoot(video, time, longest, false)
+}
+
+fn shoot(video: &Path, time: f64, longest: u32, exact: bool) -> Result<Still, String> {
     autoreleasepool(|_| {
         let url = NSURL::fileURLWithPath(&NSString::from_str(&video.to_string_lossy()));
         let mut actual = unsafe { kCMTimeZero };
@@ -33,8 +49,10 @@ pub fn take(video: &Path, time: f64, longest: u32) -> Result<Still, String> {
             // Turn phone videos upright, as the player does.
             generator.setAppliesPreferredTrackTransform(true);
             // Without this the engine picks a nearby frame that is quicker to reach.
-            generator.setRequestedTimeToleranceBefore(kCMTimeZero);
-            generator.setRequestedTimeToleranceAfter(kCMTimeZero);
+            if exact {
+                generator.setRequestedTimeToleranceBefore(kCMTimeZero);
+                generator.setRequestedTimeToleranceAfter(kCMTimeZero);
+            }
             generator.setMaximumSize(CGSize::new(longest.into(), longest.into()));
             #[allow(deprecated)] // The replacement needs macOS 13 callbacks and does the same.
             generator.copyCGImageAtTime_actualTime_error(CMTime::with_seconds(time, 1_000_000), &mut actual)

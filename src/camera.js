@@ -15,13 +15,16 @@ function blank(width, height) {
   return context;
 }
 
-/** One frame on a canvas. `longest` limits the longer side, 0 keeps the full size. */
-export async function grab(video, frame, longest = 0) {
-  const bytes = await invoke('grab_frame', { time: middleOf(video, frame), longest });
+/** One frame on a canvas. `longest` limits the longer side, 0 keeps the full size. A composition
+    brings a `grab` of its own, because there is no file to take the frame from. A `quick` one may be
+    from a moment nearby. */
+export async function grab(video, frame, longest = 0, quick = false) {
+  if (video.grab) return video.grab(frame, longest);
+  const bytes = await invoke('grab_frame', { time: middleOf(video, frame), longest, quick });
   const head = new DataView(bytes);
   const [width, height, time] = [head.getUint32(0, true), head.getUint32(4, true), head.getFloat64(8, true)];
   // The first frame of a trimmed clip may have started before the cut.
-  const right = !video.fps || Math.abs(time - video.times[frame]) < 0.002 || (frame === 0 && time < video.times[0]);
+  const right = quick || !video.fps || Math.abs(time - video.times[frame]) < 0.002 || (frame === 0 && time < video.times[0]);
   if (!right) throw new Error(`The picture at ${clock(video.times[frame])} shows another moment.`);
   const context = blank(width, height);
   context.putImageData(new ImageData(new Uint8ClampedArray(bytes, 16), width, height), 0, 0);
@@ -89,7 +92,12 @@ export async function takePictures(video, comment, index, save) {
 export async function thumbnail(video, comment) {
   const whole = { x: 0, y: 0, w: video.width, h: video.height };
   const area = comment.shape ? closeUp(comment.shape, video.width, video.height) : whole;
-  const context = cut(await grab(video, comment.at), area, outputScale(area.w, area.h, { atMost: 600 }));
+  const scale = outputScale(area.w, area.h, { atMost: 600 });
+  // No larger than it has to be: a whole frame of 4K is 33 MB.
+  const longest = Math.max(video.width, video.height);
+  const picture = await grab(video, comment.at, scale < 1 ? Math.ceil(longest * scale) : 0);
+  const size = Math.max(picture.width, picture.height) / longest;
+  const context = cut(picture, { x: area.x * size, y: area.y * size, w: area.w * size, h: area.h * size }, scale / size);
   const jpeg = await new Promise((done) => context.canvas.toBlob(done, 'image/jpeg', 0.85));
   return URL.createObjectURL(jpeg);
 }

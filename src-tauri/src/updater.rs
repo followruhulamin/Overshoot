@@ -14,6 +14,8 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 
 pub const GITHUB_REPO: &str = "followruhulamin/Overshoot";
 pub const RELEASES_URL: &str = "https://github.com/followruhulamin/Overshoot/releases";
+/// The person who made Overshoot, for the About window.
+const AUTHOR_URL: &str = "https://www.ruhulamin.net";
 pub const LATEST_RELEASE_API: &str = "https://api.github.com/repos/followruhulamin/Overshoot/releases/latest";
 
 fn default_true() -> bool {
@@ -130,7 +132,7 @@ pub fn release_url(version: &str) -> String {
 }
 
 pub fn is_allowed_url(url: &str) -> bool {
-    url == RELEASES_URL || url.starts_with(&format!("https://github.com/{GITHUB_REPO}/"))
+    url == RELEASES_URL || url == AUTHOR_URL || url.starts_with(&format!("https://github.com/{GITHUB_REPO}/"))
 }
 
 fn settings_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -401,6 +403,8 @@ mod tests {
             "https://github.com/followruhulamin/Overshoot/releases/download/v0.1.0/Overshoot_v0.1.0.zip"
         ));
         assert!(!is_allowed_url("https://github.com/followruhulamin/Spark/releases"));
+        assert!(is_allowed_url("https://www.ruhulamin.net"));
+        assert!(!is_allowed_url("https://www.ruhulamin.net.example.com"));
         assert!(!is_allowed_url("https://example.com"));
         assert!(!is_allowed_url("file:///etc/passwd"));
     }

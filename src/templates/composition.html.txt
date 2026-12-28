@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>{{name}}</title>
+    <style>
+      #{{id}} { color: #f4f4f4; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+    </style>
+  </head>
+  <body>
+    <div id="{{id}}" data-composition-id="{{id}}" data-width="{{width}}" data-height="{{height}}" data-fps="{{fps}}" data-duration="{{duration}}">
+    </div>
+  </body>
+</html>

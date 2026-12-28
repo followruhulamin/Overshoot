@@ -3,14 +3,14 @@
 <plist version="1.0">
 <dict>
 	<key>NSDesktopFolderUsageDescription</key>
-	<string>Overshoot opens your video and saves the review next to it.</string>
+	<string>Overshoot opens your projects and videos here, and saves your work next to them.</string>
 	<key>NSDocumentsFolderUsageDescription</key>
-	<string>Overshoot opens your video and saves the review next to it.</string>
+	<string>Overshoot opens your projects and videos here, and saves your work next to them.</string>
 	<key>NSDownloadsFolderUsageDescription</key>
-	<string>Overshoot opens your video and saves the review next to it.</string>
+	<string>Overshoot opens your projects and videos here, and saves your work next to them.</string>
 	<key>NSRemovableVolumesUsageDescription</key>
-	<string>Overshoot opens your video and saves the review next to it.</string>
+	<string>Overshoot opens your projects and videos here, and saves your work next to them.</string>
 	<key>NSNetworkVolumesUsageDescription</key>
-	<string>Overshoot opens your video and saves the review next to it.</string>
+	<string>Overshoot opens your projects and videos here, and saves your work next to them.</string>
 </dict>
 </plist>

@@ -96,3 +96,15 @@ test('a contact sheet covers the whole stretch', () => {
   assert.deepEqual(grid(9, 1080, 1920), { columns: 5, rows: 2 });
   assert.deepEqual(grid(2, 1920, 1080).rows * grid(2, 1920, 1080).columns, 2);
 });
+
+test('comments on a composition name the element and its line', () => {
+  const comp = { ...video, name: 'index.html', path: '/Films/launch/index.html', project: '/Films/launch' };
+  const about = { file: 'index.html', line: 14, tag: 'h1', id: 'title', words: 'Good morning' };
+  const text = reviewMarkdown(comp, [comment({ about }), comment({ about: { file: 'compositions/end.html', tag: 'div', id: null, words: '' } })]);
+  assert.match(text, /^# Review: index\.html\n\nComposition: \/Films\/launch\/index\.html\n/);
+  assert.match(text, /Spot: x 1412, y 318\n\nElement: `<h1 id="title">` in index\.html, line 14, “Good morning”\n\n> Move it left\./);
+  assert.match(text, /Element: `<div>` in compositions\/end\.html\n/);
+  const message = agentMessage(comp, [comment()], '/Films/launch/review/index.html_review');
+  assert.match(message, /AGENTS\.md/);
+  assert.match(message, /read \/Films\/launch\/review\/index\.html_review\/review\.md\nIt has one comment\./);
+});

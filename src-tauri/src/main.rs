@@ -1,15 +1,31 @@
-//! Overshoot: point at a spot in a video, write a comment, save a review for an AI agent.
+//! Overshoot: make a video in a folder that an AI agent works in too, point at what needs fixing,
+//! and save a review the agent can follow.
 //!
-//! Everything you see is drawn by the window in `../src`. This side opens videos, handles
-//! updates, and is the only part that touches files.
+//! Everything you see is drawn by the window in `../src`. This side opens projects and videos,
+//! makes the renders, handles updates, and is the only part that touches files.
 
+mod blender;
+mod capture;
+mod cli;
+mod encode;
+mod fonts;
+mod footage;
 mod frames;
+mod media;
+mod project;
+mod proxy;
+mod render;
 mod review;
+mod serve;
+mod sort;
+mod sound;
 mod still;
 mod stream;
 mod updater;
 
 use frames::Frames;
+use objc2_foundation::{ns_string, NSDictionary, NSNumber, NSUserDefaults};
+use project::Workspace;
 use review::{Draft, Saving, Stamp};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -20,9 +36,9 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use tauri::http::{header, StatusCode};
-use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::ipc::{Invoke, InvokeBody, Request, Response};
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, Wry};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow, Wry};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_dialog::DialogExt;
 
@@ -35,6 +51,8 @@ struct Session {
     draft: Draft,
     draft_path: PathBuf,
     saving: Option<Saving>,
+    /// The review being saved is about a composition, and not about the open video.
+    about_comp: bool,
 }
 
 #[derive(Default)]
@@ -75,15 +93,15 @@ fn pick_folder(window: WebviewWindow) -> Option<PathBuf> {
     dialog.blocking_pick_folder()?.into_path().ok()
 }
 
-/// The video from last time, if it is still there.
+/// The project or the video from last time, if it is still there.
 #[tauri::command(async)]
-fn last_video(app: AppHandle) -> Option<PathBuf> {
+fn last_opened(app: AppHandle) -> Option<PathBuf> {
     let path = PathBuf::from(fs::read_to_string(data_dir(&app).ok()?.join("last.txt")).ok()?);
-    path.is_file().then_some(path)
+    path.exists().then_some(path)
 }
 
 #[tauri::command(async)]
-fn open_video(path: PathBuf, app: AppHandle, open: State<'_, Open>) -> Result<OpenVideo, String> {
+fn open_video(path: PathBuf, app: AppHandle, open: State<'_, Open>, workspace: State<'_, Workspace>) -> Result<OpenVideo, String> {
     let turn = open.turn.fetch_add(1, Ordering::SeqCst) + 1;
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let supported = path.extension().is_some_and(|ext| VIDEO_TYPES.iter().any(|known| ext.eq_ignore_ascii_case(known)));
@@ -107,33 +125,47 @@ fn open_video(path: PathBuf, app: AppHandle, open: State<'_, Open>) -> Result<Op
     draft.video = path.clone();
     draft.stamp = stamp;
 
-    let url = format!("video://localhost/{turn}");
+    // The copy that is quick to jump around in, when there is one. Otherwise it comes later.
+    let url = format!("video://localhost/{turn}{}", if proxy::ask(&app, &path).is_some() { "/preview" } else { "" });
     let opened = OpenVideo { frames: frames::read(&path), comments: draft.comments.clone(), name, url, changed, path };
     let mut session = open.lock();
     if open.turn.load(Ordering::SeqCst) != turn {
         return Err("Another video was opened.".into());
     }
-    // Only used to reopen the video next time, so a failure here is not worth an error.
-    let _ = fs::create_dir_all(&data);
-    let _ = fs::write(data.join("last.txt"), opened.path.as_os_str().as_encoded_bytes());
+    // Only used to reopen the video next time, so a failure here is not worth an error. A video in
+    // the open project comes back with the project.
+    if !workspace.holds(&opened.path) {
+        let _ = fs::create_dir_all(&data);
+        let _ = fs::write(data.join("last.txt"), opened.path.as_os_str().as_encoded_bytes());
+    }
     if let Some(unfinished) = session.saving.take() {
         unfinished.cancel();
     }
-    *session = Session { turn, draft, draft_path, saving: None };
+    *session = Session { turn, draft, draft_path, saving: None, about_comp: false };
     Ok(opened)
 }
 
-/// One frame as raw pixels: width and height (u32), its start time (f64), then RGBA.
+/// One frame as raw pixels: width and height (u32), its start time (f64), then RGBA. A `quick` one
+/// may be from a moment nearby.
 #[tauri::command(async)]
-fn grab_frame(time: f64, longest: u32, open: State<'_, Open>) -> Result<Response, String> {
+fn grab_frame(time: f64, longest: u32, quick: Option<bool>, app: AppHandle, open: State<'_, Open>) -> Result<Response, String> {
     let video = open.lock().draft.video.clone();
-    let still = still::take(&video, time, longest)?;
-    let mut bytes = Vec::with_capacity(16 + still.rgba.len());
-    bytes.extend((still.width as u32).to_le_bytes());
-    bytes.extend((still.height as u32).to_le_bytes());
-    bytes.extend(still.time.to_le_bytes());
-    bytes.extend(still.rgba);
-    Ok(Response::new(bytes))
+    if quick == Some(true) {
+        return proxy::picture(&app, &video, time, longest).map(Response::new);
+    }
+    still::take(&video, time, longest).map(|still| Response::new(still.bytes()))
+}
+
+/// A small picture of any video in the project, for the library and the timeline.
+#[tauri::command(async)]
+fn grab_file(path: String, time: f64, longest: u32, app: AppHandle, workspace: State<'_, Workspace>) -> Result<Response, String> {
+    proxy::picture(&app, &project::place(&workspace.root()?, &path)?, time, longest).map(Response::new)
+}
+
+/// How loud a file in the project is, fifty times a second, one byte each.
+#[tauri::command(async)]
+fn sound_peaks(path: String, app: AppHandle, workspace: State<'_, Workspace>) -> Result<Response, String> {
+    proxy::peaks(&app, &project::place(&workspace.root()?, &path)?).map(Response::new)
 }
 
 /// Not async on purpose: these run one after another, so an older save can't win from a newer one.
@@ -145,19 +177,37 @@ fn save_comments(comments: Value, open: State<'_, Open>) -> Result<(), String> {
         .map_err(|error| format!("Your comments could not be saved. {}", explain(&error)))
 }
 
-/// Goes next to the video, or back to where this review was saved before, unless the
-/// person picked another folder.
+/// Goes next to the video, or back to where this review was saved before, unless the person picked
+/// another folder. In a project, everything goes to its `review` folder. `comp` is there when the
+/// comments are about a composition, which has one review that is written again every time.
 #[tauri::command(async)]
-fn begin_review(folder: Option<PathBuf>, open: State<'_, Open>) -> Result<(), String> {
+fn begin_review(folder: Option<PathBuf>, comp: Option<String>, open: State<'_, Open>, workspace: State<'_, Workspace>) -> Result<(), String> {
     let mut session = open.lock();
+    if let Some(comp) = comp {
+        let parent = workspace.root()?.join("review");
+        fs::create_dir_all(&parent).map_err(|error| explain(&error))?;
+        // `compositions/a/b.html` is saved in `review/a-b.html_review`.
+        let name = comp.trim_start_matches("compositions/").replace('/', "-");
+        let mine = parent.join(format!("{name}_review"));
+        session.saving = Some(Saving::begin(Path::new(&format!("{name}.")), &parent, Some(&mine)).map_err(|error| explain(&error))?);
+        session.about_comp = true;
+        return Ok(());
+    }
+    let video = &session.draft.video;
+    let home = workspace.root().ok().filter(|_| workspace.holds(video)).map(|root| root.join("review"));
+    if let Some(home) = &home {
+        fs::create_dir_all(home).map_err(|error| explain(&error))?;
+    }
     let mine = session.draft.folder.as_deref();
     let parent = folder
         .as_deref()
         .or(mine.and_then(Path::parent))
-        .or(session.draft.video.parent())
+        .or(home.as_deref())
+        .or(video.parent())
         .ok_or("No video is open.")?;
-    let saving = Saving::begin(&session.draft.video, parent, mine).map_err(|error| explain(&error))?;
+    let saving = Saving::begin(video, parent, mine).map_err(|error| explain(&error))?;
     session.saving = Some(saving);
+    session.about_comp = false;
     Ok(())
 }
 
@@ -181,6 +231,9 @@ fn finish_review(markdown: String, open: State<'_, Open>) -> Result<PathBuf, Str
     if let Err(error) = saving.finish(&markdown) {
         saving.cancel();
         return Err(explain(&error));
+    }
+    if session.about_comp {
+        return Ok(saving.folder);
     }
     session.draft.folder = Some(saving.folder.clone());
     // The review itself is safe by now. Losing this link only means the next save uses a new folder.
@@ -208,6 +261,12 @@ fn copy_text(text: String, app: AppHandle) -> Result<(), String> {
     app.clipboard().write_text(text).map_err(|error| error.to_string())
 }
 
+/// Nothing when there is no text on the clipboard, such as after copying a picture.
+#[tauri::command(async)]
+fn paste_text(app: AppHandle) -> Option<String> {
+    app.clipboard().read_text().ok()
+}
+
 /// File errors in words that help, instead of "Operation not permitted (os error 1)".
 fn explain(error: &io::Error) -> String {
     match error.kind() {
@@ -219,21 +278,35 @@ fn explain(error: &io::Error) -> String {
 }
 
 fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    // Tests keep their hands off the real one.
+    #[cfg(debug_assertions)]
+    if let Ok(folder) = std::env::var("OVERSHOOT_DATA") {
+        return Ok(folder.into());
+    }
     app.path().app_data_dir().map_err(|error| error.to_string())
 }
 
+/// For what can be made again. macOS may empty it when the disk is full.
+fn cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    #[cfg(debug_assertions)]
+    if let Ok(folder) = std::env::var("OVERSHOOT_DATA") {
+        return Ok(PathBuf::from(folder).join("cache"));
+    }
+    app.path().app_cache_dir().map_err(|error| error.to_string())
+}
+
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
-    let check_updates = MenuItemBuilder::with_id("check-updates", "Check for Updates…").build(app)?;
-    let update_settings = MenuItemBuilder::with_id("update-settings", "Update Settings…").accelerator("Cmd+,").build(app)?;
-    let open = MenuItemBuilder::with_id("open", "Open Video…").accelerator("Cmd+O").build(app)?;
-    let save = MenuItemBuilder::with_id("save", "Save Review").accelerator("Cmd+S").build(app)?;
+    let item = |id: &str, label: &str, keys: Option<&str>| {
+        let item = MenuItemBuilder::with_id(id, label);
+        if let Some(keys) = keys { item.accelerator(keys) } else { item }.build(app)
+    };
     MenuBuilder::new(app)
         .items(&[
             &SubmenuBuilder::new(app, "Overshoot")
-                .about(None)
+                .item(&item("about", "About Overshoot", None)?)
                 .separator()
-                .item(&check_updates)
-                .item(&update_settings)
+                .item(&item("check-updates", "Check for Updates…", None)?)
+                .item(&item("update-settings", "Update Settings…", Some("Cmd+,"))?)
                 .separator()
                 .hide()
                 .hide_others()
@@ -241,14 +314,59 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 .separator()
                 .quit()
                 .build()?,
-            &SubmenuBuilder::new(app, "File").item(&open).item(&save).separator().close_window().build()?,
-            &SubmenuBuilder::new(app, "Edit").undo().redo().separator().cut().copy().paste().select_all().build()?,
-            &SubmenuBuilder::new(app, "Window").minimize().maximize().fullscreen().build()?,
+            &SubmenuBuilder::new(app, "File")
+                .item(&item("open-project", "New or Open Project…", Some("Cmd+Shift+O"))?)
+                .item(&item("open", "Open Video…", Some("Cmd+O"))?)
+                .separator()
+                .item(&item("save", "Save Review", Some("Cmd+S"))?)
+                .item(&item("render", "Render…", Some("Cmd+R"))?)
+                .separator()
+                .item(&item("show-project", "Show Project in Finder", None)?)
+                .item(&item("close-project", "Close Project", Some("Cmd+Shift+W"))?)
+                .separator()
+                .close_window()
+                .build()?,
+            // Undo and redo go through the window: it knows whether a text or a layer is meant.
+            &SubmenuBuilder::new(app, "Edit")
+                .item(&item("undo", "Undo", Some("Cmd+Z"))?)
+                .item(&item("redo", "Redo", Some("Cmd+Shift+Z"))?)
+                .separator()
+                .cut()
+                .copy()
+                .paste()
+                .select_all()
+                .build()?,
+            &SubmenuBuilder::new(app, "View")
+                .item(&item("script", "Script", Some("Cmd+1"))?)
+                .item(&item("edit", "Edit", Some("Cmd+2"))?)
+                .item(&item("review", "Review", Some("Cmd+3"))?)
+                .separator()
+                .fullscreen()
+                .build()?,
+            &SubmenuBuilder::new(app, "Window").minimize().maximize().build()?,
         ])
         .build()
 }
 
+/// macOS likes to turn "---" into a long dash while somebody types. In a script that is how a table
+/// or a line across the page is made, so it has to stay what it is.
+fn leave_dashes_alone() {
+    let no = NSNumber::new_bool(false);
+    let off = NSDictionary::from_slices(&[ns_string!("WebAutomaticDashSubstitutionEnabled")], &[no.as_ref()]);
+    // SAFETY: the value is a number, which is what this setting is about.
+    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&off) };
+}
+
 fn main() {
+    let job = match cli::asked(std::env::args().skip(1)) {
+        Some(Ok(job)) => Some(job),
+        Some(Err(problem)) => {
+            eprintln!("{problem}");
+            std::process::exit(2);
+        }
+        None => None,
+    };
+    leave_dashes_alone();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -256,31 +374,46 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Open::default())
         .manage(updater::PendingUpdate::default())
+        .manage(project::Workspace::default())
+        .manage(serve::Stage::default())
+        .manage(render::Darkroom::default())
+        .manage(footage::Projector::default())
+        .manage(blender::Kiln::default())
+        .manage(proxy::Previews::default())
         .register_asynchronous_uri_scheme_protocol("video", |context, request, responder| {
             let app = context.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || {
                 // Only the video that is open now can be loaded, never any other file.
                 let video = {
                     let session = app.state::<Open>().inner().lock();
-                    (request.uri().path() == format!("/{}", session.turn)).then(|| session.draft.video.clone())
+                    let own = format!("/{}", session.turn);
+                    let asked = request.uri().path();
+                    (asked == own || asked.strip_suffix("/preview") == Some(own.as_str())).then(|| session.draft.video.clone())
                 };
+                let video = if request.uri().path().ends_with("/preview") { video.and_then(|video| proxy::ready(&app, &video)).map(|(copy, _)| copy) } else { video };
                 let range = request.headers().get(header::RANGE).and_then(|range| range.to_str().ok());
-                responder.respond(match video.map(|video| stream::answer(&video, range)) {
+                responder.respond(match video.map(|video| stream::answer(&video, range.or(Some("bytes=0-")))) {
                     Some(Ok(response)) => response,
                     _ => stream::plain(StatusCode::NOT_FOUND),
                 });
             });
         })
+        .register_asynchronous_uri_scheme_protocol("project", |context, request, responder| {
+            let app = context.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || responder.respond(serve::answer(&app, &request)));
+        })
         .menu(menu)
         .on_menu_event(|app, event| {
             let _ = app.emit("menu", event.id().as_ref());
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(only_for_the_window(tauri::generate_handler![
             pick_video,
             pick_folder,
-            last_video,
+            last_opened,
             open_video,
             grab_frame,
+            grab_file,
+            sound_peaks,
             save_comments,
             begin_review,
             save_picture,
@@ -288,28 +421,101 @@ fn main() {
             cancel_review,
             show_review,
             copy_text,
+            paste_text,
             updater::get_app_version,
             updater::get_update_settings,
             updater::save_update_settings,
             updater::check_for_update,
             updater::install_update,
             updater::open_url,
-        ]);
+            project::pick_project,
+            project::look_at,
+            project::create_project,
+            project::undo_sort,
+            project::open_project,
+            project::close_project,
+            project::recent_projects,
+            project::list_files,
+            project::read_text,
+            project::write_text,
+            project::make_file,
+            project::pick_files,
+            project::import_files,
+            project::rename_file,
+            project::trash_file,
+            project::reveal_file,
+            project::open_file,
+            fonts::list_fonts,
+            render::render_video,
+            render::stop_render,
+            render::picture_comp,
+            serve::set_stage,
+            blender::blender_scene,
+            blender::new_blender,
+            blender::render_blender,
+            blender::stop_blender,
+        ]));
 
     #[cfg(debug_assertions)]
     let builder = scripted(builder);
 
-    builder.run(tauri::generate_context!()).expect("Overshoot could not start");
+    let mut context = tauri::generate_context!();
+    let mut job = job;
+    if job.is_some() {
+        context.config_mut().app.windows.clear();
+    }
+    let quiet = job.is_some();
+    let app = builder.build(context).expect("Overshoot could not start");
+    #[cfg(target_os = "macos")]
+    let app = {
+        let mut app = app;
+        if quiet {
+            // Nobody asked for a window, so there is no icon in the Dock either.
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+        }
+        app
+    };
+    app.run(move |app, event| match event {
+        RunEvent::Ready => {
+            if let Some(job) = job.take() {
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    let code = cli::run(&app, job);
+                    app.exit(code);
+                });
+            }
+        }
+        // The camera window closes after every task. That is not the end of the work.
+        RunEvent::ExitRequested { code: None, api, .. } if quiet => api.prevent_exit(),
+        RunEvent::Exit => blender::stop(&app.state::<blender::Kiln>()),
+        _ => {}
+    });
+}
+
+/// The hidden window that takes pictures runs the scripts of a project, and nobody knows what is in
+/// those. So commands only listen to the window that shows Overshoot itself.
+fn only_for_the_window(commands: impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static) -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        if invoke.message.webview_ref().label() == "main" {
+            return commands(invoke);
+        }
+        invoke.resolver.reject("Only the Overshoot window may do this.");
+        true
+    }
 }
 
 /// Debug builds can run a script inside the real window. That is how the app is tested from
 /// start to finish: `OVERSHOOT_SCRIPT=test.js`. Results come back as "report" events.
 #[cfg(debug_assertions)]
 fn scripted(builder: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
-    use tauri::{webview::PageLoadEvent, ActivationPolicy, Listener, LogicalPosition};
-    let Ok(script) = std::env::var("OVERSHOOT_SCRIPT") else { return builder };
+    use tauri::{ActivationPolicy, Listener, LogicalPosition, LogicalSize};
+    let Ok(path) = std::env::var("OVERSHOOT_SCRIPT") else { return builder };
+    let script = fs::read_to_string(path).expect("the test script can be read");
     builder
+        // It runs before the window does, so a test can also stand in for the clipboard or Finder.
+        .append_invoke_initialization_script(format!("\n;(() => {{ if (location.protocol !== 'project:') {{\n{script}\n}} }})();\n"))
         .setup(|app| {
+            app.listen_any("report", |event| println!("{}", event.payload()));
             // Stay out of the way of whoever is using this Mac: no focus, no Dock icon, and only a
             // strip at the edge of the screen. macOS puts a window to sleep when none of it shows.
             app.set_activation_policy(ActivationPolicy::Accessory);
@@ -319,13 +525,11 @@ fn scripted(builder: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
                 window.set_position(LogicalPosition::new(width - 24.0, 60.0))?;
             }
             window.set_always_on_top(true)?;
-            Ok(())
-        })
-        .on_page_load(move |webview, page| {
-            if page.event() != PageLoadEvent::Finished {
-                return;
+            // `OVERSHOOT_SIZE=960x620` shows whether everything still fits in a small window.
+            let size = std::env::var("OVERSHOOT_SIZE").unwrap_or_default();
+            if let Some((Ok(width), Ok(height))) = size.split_once('x').map(|(width, height)| (width.parse::<f64>(), height.parse())) {
+                window.set_size(LogicalSize::new(width, height))?;
             }
-            webview.listen_any("report", |event| println!("{}", event.payload()));
-            let _ = webview.eval(fs::read_to_string(&script).expect("the test script can be read"));
+            Ok(())
         })
 }

@@ -27,7 +27,9 @@ const CAPTIONS = { full: 'Full frame', close: 'Close-up', frames: 'Frames from s
 
 /**
  * @param video { name, path, width, height, times, end, fps, variable }. `fps` is null when unknown.
- * @param comments sorted, each { at, start, end, shape, text, must } with frame numbers
+ * A composition has `project` too, the folder it is in.
+ * @param comments sorted, each { at, start, end, shape, text, must } with frame numbers. In a
+ * composition `about` tells which element is meant: { file, line, tag, id, words }
  */
 export function reviewMarkdown(video, comments) {
   const must = comments.filter((comment) => comment.must).length;
@@ -49,12 +51,13 @@ export function reviewMarkdown(video, comments) {
     used.has('full') && `\`-full.png\` is the whole frame${reduced}.` + (pointed ? ' The pink mark shows the spot. It is not part of the video.' : ''),
     used.has('close') && '`-close.png` is a close-up of the same spot, without the mark.',
     used.has('frames') && '`-frames.png` shows the video from the start to the end of that part. Read it left to right, then down.',
+    video.project && 'Lines were counted when this review was saved. Look for the element itself when the file has changed since.',
   ];
 
   return [
     `# Review: ${video.name}`,
     '',
-    `Video: ${video.path}`,
+    `${video.project ? 'Composition' : 'Video'}: ${video.path}`,
     `Format: ${video.width}×${video.height}, ${speed}, ${clock(video.end)} long`,
     `Comments: ${comments.length} (${counts})`,
     '',
@@ -76,6 +79,7 @@ function section(video, comment, index) {
     const marked = isStretch(comment) ? `, marked at ${time(comment.at)}` + (video.fps ? ` (frame ${comment.at})` : '') : '';
     lines.push(spot(comment.shape) + marked, '');
   }
+  if (comment.about) lines.push(`Element: ${elementOf(comment.about)}`, '');
   // Quoted line by line, so nothing in a comment can be mistaken for the layout of the review.
   lines.push(...comment.text.split('\n').map((line) => `> ${line}`.trimEnd()), '');
   lines.push(...pictures(comment).map((kind) => `![${CAPTIONS[kind]}](${pictureName(index, kind)})`));
@@ -88,9 +92,25 @@ function spot(shape) {
     : `Spot: x ${shape.x}, y ${shape.y}`;
 }
 
+/** `<h1 id="title">` in index.html, line 14, “Good morning” */
+function elementOf({ file, line, tag, id, words }) {
+  const place = `${file}${line ? `, line ${line}` : ''}`;
+  return `\`<${tag}${id ? ` id="${id}"` : ''}>\` in ${place}${words ? `, “${words}”` : ''}`;
+}
+
 /** The text to paste into the agent. */
 export function agentMessage(video, comments, folder) {
   const count = comments.length === 1 ? 'one comment' : `${comments.length} comments`;
+  if (video.project) {
+    return [
+      `Please work through my comments on ${video.name} in this Overshoot project: ${video.project}`,
+      '',
+      'Read AGENTS.md in that folder first. It explains how the project works.',
+      `Then read ${folder}/review.md`,
+      `It has ${count}. Each one says when and where, which element it is about, and has pictures in the same folder.`,
+      'Look at the same moments again when you are done.',
+    ].join('\n');
+  }
   return [
     `Please fix the video ${video.name} using my review.`,
     '',

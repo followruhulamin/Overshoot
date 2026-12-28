@@ -7,10 +7,10 @@ export const PINK = '#ff3d8b';
  * @param shape a point { x, y } or a box { x, y, w, h }, in video pixels
  * @param scale canvas pixels per video pixel
  * @param unit size of the lines and the number, in canvas pixels
+ * @param width, height of the picture, when that is not the whole canvas
  */
-export function drawMark(context, shape, number, { scale, unit, faint = false }) {
+export function drawMark(context, shape, number, { scale, unit, faint = false, width = context.canvas.width, height = context.canvas.height }) {
   const [x, y, w, h] = [shape.x, shape.y, shape.w ?? 0, shape.h ?? 0].map((value) => value * scale);
-  const { width, height } = context.canvas;
   const outline = new Path2D();
   const ring = 22 * unit;
   if (shape.w) outline.roundRect(x, y, w, h, 3 * unit);

@@ -35,6 +35,37 @@ pub fn read(path: &Path) -> Option<Frames> {
         .max_by_key(|frames| frames.times.len())
 }
 
+/// The most seconds there are between two frames that can be shown without the ones before them.
+/// `None` when the file does not say.
+pub fn longest_jump(path: &Path) -> Option<f64> {
+    let moov = load_moov(&mut File::open(path).ok()?).ok()??;
+    let jump = boxes(&moov).filter(|(kind, _)| *kind == b"trak").find_map(|(_, trak)| jump_in(trak));
+    jump
+}
+
+fn jump_in(trak: &[u8]) -> Option<f64> {
+    let mdia = child(trak, b"mdia")?;
+    if child(mdia, b"hdlr")?.get(8..12)? != b"vide" {
+        return None;
+    }
+    let scale = timescale(child(mdia, b"mdhd")?)?;
+    let stbl = child(child(mdia, b"minf")?, b"stbl")?;
+    let durations = runs(child(stbl, b"stts")?)?;
+    // Without this table every frame stands on its own.
+    let Some(table) = child(stbl, b"stss") else { return Some(0.0) };
+    let mut starts = Vec::with_capacity(durations.len() + 1);
+    let mut at = 0;
+    for duration in &durations {
+        starts.push(at);
+        at += duration;
+    }
+    starts.push(at);
+    let count = u32_at(table, 4)? as usize;
+    let keys = table.get(8..)?.chunks_exact(4).take(count).filter_map(|entry| starts.get((u32_at(entry, 0)? as usize).checked_sub(1)?).copied());
+    let stops: Vec<i64> = keys.chain([at]).collect();
+    stops.windows(2).map(|pair| pair[1] - pair[0]).max().map(|ticks| ticks as f64 / scale)
+}
+
 /// The index of the file. It can sit before or after the picture data, so skip along the
 /// top level boxes until it turns up instead of reading the whole video.
 fn load_moov(file: &mut File) -> io::Result<Option<Vec<u8>>> {
@@ -289,6 +320,20 @@ mod tests {
         let late = video_track(&track(30, &[(4, 1)], &[], &[(500, -1), (133, 0)]), 1000.0).unwrap();
         assert_eq!(rounded(&late)[0], 0.5);
         assert!(late.variable);
+    }
+
+    #[test]
+    fn the_longest_way_between_key_frames() {
+        // Ten frames at 10 fps, with frames 1, 3 and 8 as key frames.
+        let with_keys = |keys: &[i32]| {
+            let stbl = [boxed(b"stts", &words(&[0, 1, 10, 1])), boxed(b"stss", &[words(&[0, keys.len() as i32]), words(keys)].concat())].concat();
+            let mdia = [boxed(b"mdhd", &words(&[0, 0, 0, 10, 0])), boxed(b"hdlr", &[&words(&[0, 0])[..], b"vide"].concat()), boxed(b"minf", &boxed(b"stbl", &stbl))].concat();
+            boxed(b"mdia", &mdia)
+        };
+        assert_eq!(jump_in(&with_keys(&[1, 3, 8])), Some(0.5));
+        assert_eq!(jump_in(&with_keys(&[1])), Some(1.0));
+        assert_eq!(jump_in(&with_keys(&[0, 99])), None);
+        assert_eq!(jump_in(&track(10, &[(10, 1)], &[], &[])), Some(0.0), "without a list every frame is one");
     }
 
     #[test]

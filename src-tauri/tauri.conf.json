@@ -28,9 +28,12 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "connect-src": "ipc: http://ipc.localhost",
-        "img-src": "'self' blob: data:",
-        "media-src": "video:"
+        "connect-src": "'self' ipc: http://ipc.localhost",
+        "style-src": "'self' project:",
+        "img-src": "'self' blob: data: project:",
+        "media-src": "video: project:",
+        "font-src": "'self' project:",
+        "frame-src": "project:"
       }
     }
   },

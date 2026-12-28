@@ -358,6 +358,7 @@ fn furnish(root: &Path) -> io::Result<()> {
     fs::set_permissions(file, fs::Permissions::from_mode(0o755))
 }
 
+/// Nothing is open after this, also no video, so the next start shows the first screen.
 #[tauri::command(async)]
 pub fn close_project(app: AppHandle, workspace: State<'_, Workspace>) {
     *workspace.lock() = None;

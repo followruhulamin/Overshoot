@@ -83,4 +83,4 @@ A yellow number above the picture lists what is wrong with a composition: missin
 | `⌘0` `⌘+` `⌘−` / `\` | Fit and zoom the picture / fit the timeline |
 | `⌘Z` `⇧⌘Z` | Undo, redo |
 
-In the whole window: `⌘1` `⌘2` `⌘3` for the tabs, `⌘R` render, `⌘O` open a video, `⇧⌘O` project, `⇧⌘W` close the project, `⌘S` save the review, `⌘,` updates.
+In the whole window: `⌘1` `⌘2` `⌘3` for the tabs, `⌘R` render, `⌘O` open a video, `⇧⌘O` project, `⇧⌘W` close the project or the video, `⌘S` save the review, `⌘,` updates.

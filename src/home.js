@@ -21,7 +21,7 @@ export async function openAnything(path) {
     if (found.kind === 'file') return await reviewer.openVideo(path);
     await askCreate(path, found);
   } catch (error) {
-    if (viewNow() === 'starting') await shutProject().then(() => show('home'));
+    if (viewNow() === 'starting') await goHome();
     toast(error);
   }
 }
@@ -49,22 +49,27 @@ async function enter(path, tab) {
   await show(tab);
 }
 
-/** Saves and puts away everything about the project that is open. */
+/** Saves and puts away everything that is open. Returns how many comments the video had. */
 async function leaveProject() {
   if (project.path) await script.save();
   await editor.close();
   script.close();
-  reviewer.close();
+  const comments = reviewer.close();
   delete document.body.dataset.project;
   await show('starting');
+  return comments;
 }
 
-export const shutProject = () =>
+/** Back to the first screen. Closes the project, or the video that was opened without one. */
+export const goHome = () =>
   inTurn(async () => {
-    if (!project.path) return;
-    await leaveProject();
+    if (viewNow() === 'home') return;
+    if (reviewer.isSaving() && viewNow() !== 'starting') return toast('Wait until the review is saved.');
+    const alone = !project.path;
+    const comments = await leaveProject();
     await closeProject();
     await show('home');
+    if (alone && comments) toast('Your comments are kept. Open the video again to go on.');
   });
 
 /* A new project */

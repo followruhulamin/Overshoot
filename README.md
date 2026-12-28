@@ -86,8 +86,9 @@ In a project, your newest render opens in **Review** by itself. You can also dro
 | `Space` | Play or pause |
 | `←` / `→` | Nudge back or forward one frame (`⇧` for 10 frames) |
 | `⌘S` | Save your review and copy the message |
+| **Home** / `⇧⌘W` | Close the video and go to the first screen |
 
-No need to mash save while you're in the zone. Every note auto-saves the instant you add it, and Overshoot reopens your last project or video when you come back.
+No need to mash save while you're in the zone. Every note auto-saves the instant you add it, and stays with the video when you close it. Whatever is still open when you quit is there again when you come back.
 
 ---
 

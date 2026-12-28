@@ -122,6 +122,8 @@ header .end { justify-content: flex-end; min-width: max-content; }
 header p { flex-shrink: 20; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #facts { margin-left: 6px; color: var(--soft); }
 
+#back { display: flex; flex: none; align-items: center; gap: 4px; margin-right: 4px; padding: 0 12px 0 7px; }
+#back svg { color: var(--soft); }
 #project { display: flex; flex: 0 1 auto; align-items: center; gap: 7px; min-width: 0; padding: 0 9px; background: transparent; font-weight: 600; }
 #project:hover { background: var(--raised); }
 #project-name { overflow: hidden; max-width: 260px; text-overflow: ellipsis; }
@@ -163,6 +165,7 @@ body[data-view='home'] > #home,
 body[data-view='script'] > #script,
 body[data-view='edit'] > #edit,
 body[data-view='review'] > #work { display: grid; }
+body:is([data-project], :not([data-view='review'])) #back,
 body:not([data-project]) :is(#project, #tabs, #render),
 body[data-project]:not([data-view='review']) header p,
 body:not([data-view='review']) :is(#open, #save),

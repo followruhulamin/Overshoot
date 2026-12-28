@@ -2,7 +2,7 @@
 // own. This one only decides who gets to hear about something.
 
 import * as editor from './editor.js';
-import { openAnything, pickProject, shutProject } from './home.js';
+import { goHome, openAnything, pickProject } from './home.js';
 import { bringIn, render as renderLibrary } from './library.js';
 import { nameOf, onFiles, project } from './project.js';
 import { askRender, onReady } from './rendering.js';
@@ -50,8 +50,9 @@ $('project').onclick = () =>
     { label: 'Copy message for AI agent', act: () => editor.copyForAgent('Then tell me what you see, and wait for what I want to change.').catch(toast) },
     null,
     { label: 'New or open project…', keys: '⇧⌘O', act: () => pickProject().catch(toast) },
-    { label: 'Close project', keys: '⇧⌘W', act: () => shutProject().catch(toast) },
+    { label: 'Close project', keys: '⇧⌘W', act: () => goHome().catch(toast) },
   ]);
+$('back').onclick = () => goHome().catch(toast);
 
 /* About */
 
@@ -94,7 +95,7 @@ const MENU = {
   save: () => (viewNow() === 'review' ? reviewer.saveReview() : project.path && toast('Everything is saved already.')),
   render: inProject(askRender),
   'show-project': inProject(() => invoke('reveal_file', { path: null })),
-  'close-project': shutProject,
+  close: goHome,
   undo: () => undo(false),
   redo: () => undo(true),
   ...Object.fromEntries(TABS.map((tab) => [tab, inProject(() => show(tab))])),

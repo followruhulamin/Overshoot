@@ -322,7 +322,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 .item(&item("render", "Render…", Some("Cmd+R"))?)
                 .separator()
                 .item(&item("show-project", "Show Project in Finder", None)?)
-                .item(&item("close-project", "Close Project", Some("Cmd+Shift+W"))?)
+                .item(&item("close", "Close Project or Video", Some("Cmd+Shift+W"))?)
                 .separator()
                 .close_window()
                 .build()?,

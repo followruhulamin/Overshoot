@@ -5,6 +5,7 @@ Plays a finished video and collects comments on it. Without a project it reviews
 - **Exact frames.** The frame times come from the file itself, also when the frame rate varies. Stepping always lands in the middle of one frame.
 - **Pointing.** Click a spot, drag an area, `C` for the whole frame, `I` and `O` for a part that moves.
 - **Comments** have a text and *Must fix* or *Nice to have*. They are saved at once, in the data folder of the app and not next to the video.
+- **Home**, at the top left, closes a video that was opened without a project. Its comments are kept, and the next start shows the first screen.
 - **A video that was replaced** by another one with the same name asks whether to keep the comments or to start again.
 - Videos with few key frames get a copy in the background that is quick to jump around in. Pictures of a review always come from the original.
 

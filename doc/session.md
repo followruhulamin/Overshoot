@@ -36,10 +36,13 @@ Overshoot was an app to review finished videos. Now it is also the place where t
 **For AI agents**
 - Commands without a window: `check`, `look`, `render` and `blender`.
 
+- A video that was opened on its own has a Home button, and the File menu closes it too.
+
 **Around it**
 - About section with Ruhul Amin and www.ruhulamin.net.
 - New README, and the full specification in [spec/](spec/README.md).
 - Smoother playback of heavy videos (from a second session on the same day).
+- Released as v0.2.0, and v0.2.1 with the Home button. The update inside the app works.
 
 ### Tested
 
@@ -49,12 +52,12 @@ Overshoot was an app to review finished videos. Now it is also the place where t
 ### Next
 
 1. **Try it on a real project** and fix what gets in the way.
-2. **Release a new version**: write the release notes, then run `release.sh`.
-3. **Decide about Intel Macs.** The release script only builds for Apple silicon, but `RELEASE_NOTES.md` and the update file also promise Intel. Either build for both, or take the promise out.
-4. **Try by hand what no test covers yet:** moving a file to the Bin, the message about a new version, and zooming with the trackpad.
+2. **Updates by themselves.** The setting *Update App Automatically* does nothing yet: an update always waits for a click on *Update & Restart*.
+3. **Try by hand what no test covers yet:** moving a file to the Bin, and zooming with the trackpad.
 
 ### Later, maybe
 
 - Size several layers together.
 - Exact animated GIFs in a render.
 - Notarize the app, so macOS opens it without a warning.
+- A build for Intel Macs, if somebody needs it. For now Overshoot needs Apple silicon.

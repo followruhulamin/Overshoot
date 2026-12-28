@@ -63,10 +63,11 @@ export async function openVideo(path) {
   }
 }
 
-/** Forgets the video, when its project is closed. */
+/** Puts the video away. Its comments are kept. Returns how many there are. */
 export function close() {
   opening++;
   finishWriting();
+  const { length } = state.comments;
   if (player.playing) void player.pause();
   Object.assign(state, { video: null, comments: [], selected: null, partStart: null });
   newest = null;
@@ -74,6 +75,7 @@ export function close() {
   $('video').load();
   $('title').textContent = $('facts').textContent = '';
   showWork('none');
+  return length;
 }
 
 const showWork = (what) => (document.body.dataset.video = what);
@@ -698,3 +700,4 @@ register('review', {
 });
 
 export const isOpen = () => Boolean(state.video);
+export const isSaving = () => state.saving;

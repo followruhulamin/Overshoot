@@ -1,0 +1,60 @@
+# Session notes
+
+What was worked on, and what comes next. The newest day is on top.
+
+## 28 December 2026
+
+Overshoot was an app to review finished videos. Now it is also the place where they are made: a project is a folder with HTML in it, as in HyperFrames, that you change by hand and an AI can change too.
+
+### Done
+
+**Projects**
+- Choose a folder and Overshoot makes a project in it.
+- A folder that already has files is sorted into the Overshoot layout. You see the plan first, and sorting can be undone.
+- `AGENTS.md` and `CLAUDE.md` in the project tell an AI how everything works.
+- HyperFrames projects open as they are.
+
+**Script**
+- An editor for `.md` files, for the script and notes.
+
+**Edit**
+- The picture, with text you can change right on it, and handles to move, size and turn layers.
+- Font, size, weight, colour, alignment, spacing, shadow and the other text settings.
+- Shapes: rectangle, ellipse, line, arrow, triangle, star and more.
+- A full timeline: move, trim, split and order layers, sound waves, and 14 ready-made movements.
+- Precomps, three.js scenes, and Blender files as layers.
+- Click any point and leave a comment for the AI.
+- Undo, and saving by itself. Changes by an AI appear while the project is open.
+
+**Render**
+- Exact renders to H.264, HEVC and ProRes, also with a clear background.
+- Finished videos land in `render/`, and the newest one opens in Review.
+
+**Review**
+- Works as before, for single videos and for everything in `render/`.
+
+**For AI agents**
+- Commands without a window: `check`, `look`, `render` and `blender`.
+
+**Around it**
+- About section with Ruhul Amin and www.ruhulamin.net.
+- New README, and the full specification in [spec/](spec/README.md).
+- Smoother playback of heavy videos (from a second session on the same day).
+
+### Tested
+
+- 89 tests of the window's code and 61 of the Mac side pass.
+- The app itself was run by scripts: making and sorting projects, writing, editing, comments, renders, review, three.js and Blender. A real HyperFrames template opened, changed and rendered without problems.
+
+### Next
+
+1. **Try it on a real project** and fix what gets in the way.
+2. **Release a new version**: bring the branch `motion-and-video-editor` into `main`, write the release notes, then run `release.sh`.
+3. **Decide about Intel Macs.** The release script only builds for Apple silicon, but `RELEASE_NOTES.md` and the update file also promise Intel. Either build for both, or take the promise out.
+4. **Try by hand what no test covers yet:** moving a file to the Bin, the message about a new version, and zooming with the trackpad.
+
+### Later, maybe
+
+- Size several layers together.
+- Exact animated GIFs in a render.
+- Notarize the app, so macOS opens it without a warning.

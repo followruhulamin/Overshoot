@@ -1,35 +1,84 @@
 # Overshoot
 
-**Stop typing *"around 0:12, slightly left of the logo…"* — just point at it.**
+**Change the font yourself. Let your AI agent do the rest.**
 
-Overshoot is a lightweight Mac app for editors, motion designers, filmmakers, and creators who want to give crystal-clear video feedback in seconds. Watch your cut, click the exact spot that feels off, drop a quick note, and hit `⌘S`. Overshoot wraps everything into a tidy folder with pinpoint screenshots and a ready-to-paste summary your AI assistant (or teammate!) can follow without guessing.
+Overshoot is a Mac app for motion design and video editing, made to work next to an AI agent such as Claude or Codex. You both work in the same project folder. The agent builds the scenes. You change words, fonts, colours, shapes and timing by hand, right on the picture, and point at whatever still needs fixing.
+
+It reviews finished videos too. Click the exact spot that feels off, drop a quick note, and Overshoot turns your notes into a review your agent (or teammate) can follow without guessing.
+
+![Overshoot with a title selected: the files on the left, the video in the middle, everything about the title on the right, and the timeline below](design/edit.png)
+
+It is not an all-in-one video editor, and it doesn't try to be. It is for titles, shapes, footage, sound and 3D that move the way you want.
 
 ---
 
 ## Grab It & Go
 
-1. Download the latest **`Overshoot_0.1.0.dmg`** (or `.zip`) from **[GitHub Releases](https://github.com/followruhulamin/Overshoot/releases/latest)**.
+1. Download the latest **`.dmg`** (or `.zip`) from **[GitHub Releases](https://github.com/followruhulamin/Overshoot/releases/latest)**.
 2. Drag **Overshoot** into your **Applications** folder.
-3. The first time you open it, macOS might pause and say it can't verify the app (we're not notarized with an Apple Developer account yet). Just head to **System Settings › Privacy & Security** and click **Open Anyway** — you only have to do this once.
+3. The first time you open it, macOS might pause and say it can't verify the app (we're not notarized with an Apple Developer account yet). Head to **System Settings › Privacy & Security** and click **Open Anyway**. You only have to do this once.
 
-Works on **macOS 13 or newer** (Apple silicon and Intel Macs).
+Works on **macOS 13 or newer**, on Macs with **Apple silicon**.
 
 ---
 
-## How It Works
+## Make a Video
 
-Drop any **MP4, MOV, or M4V** (yes, including ProRes and 4K) right onto the window, then play director:
+1. **Choose a folder.** It becomes your project. Is there something in it already? Overshoot offers to sort it: fonts, footage, music and scripts each go where they belong. You see every move first, and you can put everything back.
+2. **Write the script.** The **Script** tab is a Markdown editor for your script, your ideas and your to-do list. This is what your agent reads first.
+3. **Point your agent at the folder.** Click the project name and choose **Copy message for AI agent**, paste it, and say what you want to see. A guide in the folder (`AGENTS.md`) tells the agent how everything works.
+4. **Fix the small things yourself.** Double-click a text to change it. Pick another font, drag a layer, trim it in the timeline. What the agent changes shows up right away, and you can undo that too.
+5. **Point at the rest.** Press `C`, click a spot, and write what should change. **Hand to AI agent** saves all your comments with pictures and copies a message to paste.
+6. **Press `⌘R`.** The finished video lands in the `render` folder and is waiting for you in the **Review** tab.
 
-1. **Find the exact moment** — Scrub, hit `Space` to play, or step one frame at a time with `←` and `→`.
-2. **Point, box, or capture a move** — Click a spot, drag a box around a rogue pixel, or mark an `I` → `O` stretch for animations and transitions.
-3. **Say what needs love** — Jot your note and tag it **Must fix** or **Nice to have**.
-4. **Hit `⌘S` and paste** — Overshoot saves the review right next to your video and copies a neat message to your clipboard. Paste it into Claude, Codex, or your favorite AI agent (or send it to your editor) and let the fixes roll in.
+### What you can do by hand
 
-### Handy Shortcuts
+- **Text:** any font on your Mac or your own font files, size, weight, colour, spacing, alignment and shadow.
+- **Shapes:** rectangle, ellipse, line, arrow, triangle, star and polygon.
+- **Motion:** 14 ready-made ways to arrive and leave, for a whole layer or word by word, plus keyframes for everything else.
+- **Timeline:** trim, split, reorder, snap, change speed and volume, and see the waves of your sound.
+- **Precomps:** put layers in a composition of their own, and use it as often as you like with other words or colours.
+- **three.js:** 3D scenes as a layer, with settings you can change in the app. Drop a 3D model on the video and it becomes a scene.
+- **Blender:** add a `.blend` file, or start a new scene. Overshoot lets Blender render it in the background and plays the frames as a layer.
+
+A project is made of plain HTML files, in the same format as [HyperFrames](https://github.com/heygen-com/hyperframes), so you can open a HyperFrames project as it is.
+
+### Shortcuts for editing
 
 | Shortcut | What it does |
 | --- | --- |
-| Drop a file / `⌘O` | Open a video (MP4, MOV, or M4V) |
+| `Space` | Play or pause |
+| `←` / `→` | Move the selected layer by a pixel, or go one frame when nothing is selected (`⇧` for 10) |
+| `,` / `.` | One frame back or forward |
+| `J` / `K` | To the previous or next cut or keyframe |
+| `V` `T` `R` `O` `L` `C` | Select, text, rectangle, ellipse, line, comment |
+| `↩` or double-click | Change a text, or open a precomp |
+| `S` | Split at the playhead |
+| `[` / `]` | Move a layer so it starts or ends at the playhead (`⌥` to trim it there) |
+| `U` | Show the keyframes of the selected layer |
+| `B` / `N` | Start and end of the part to play or render |
+| `⇧⌘C` | Make a precomp of the selected layers |
+| `⌘D`, `⌘[`, `⌘]` | Duplicate, send backward, bring forward |
+| `⌘0`, `⌘+`, `⌘−`, `\` | Fit the picture, zoom in, zoom out, fit the timeline |
+| `⌘1` `⌘2` `⌘3` | Script, Edit, Review |
+| `⌘R` | Render the video |
+
+---
+
+## Review a Video
+
+In a project, your newest render opens in **Review** by itself. You can also drop any **MP4, MOV or M4V** (yes, including ProRes and 4K) right onto the window, without a project. Then play director:
+
+![A finished video in Review, with two spots marked in pink and the comments about them on the right](design/review.png)
+
+1. **Find the exact moment.** Scrub, hit `Space` to play, or step one frame at a time with `←` and `→`.
+2. **Point, box, or capture a move.** Click a spot, drag a box around a rogue pixel, or mark an `I` → `O` stretch for animations and transitions.
+3. **Say what needs love.** Jot your note and tag it **Must fix** or **Nice to have**.
+4. **Hit `⌘S` and paste.** Overshoot saves the review and copies a neat message to your clipboard. Paste it into Claude, Codex, or your favorite AI agent (or send it to your editor) and let the fixes roll in.
+
+| Shortcut | What it does |
+| --- | --- |
+| Drop a file / `⌘O` | Open a video |
 | Click the video | Drop a pink pin right on a spot |
 | Drag on the video | Draw a box around an element |
 | `C` | Leave a note on the whole frame |
@@ -37,20 +86,35 @@ Drop any **MP4, MOV, or M4V** (yes, including ProRes and 4K) right onto the wind
 | `Space` | Play or pause |
 | `←` / `→` | Nudge back or forward one frame (`⇧` for 10 frames) |
 | `⌘S` | Save your review and copy the message |
-| `⌘,` | Open Update Settings |
 
-No need to mash save while you're in the zone — every note auto-saves the instant you add it, and Overshoot reopens your last video when you come back.
+No need to mash save while you're in the zone. Every note auto-saves the instant you add it, and Overshoot reopens your last project or video when you come back.
 
 ---
 
 ## What Lands in Your Folder
 
-Right next to your video, Overshoot creates a folder like `launch-reel-v3_review`:
+```text
+My video/
+├── script/          your script, ideas and to-dos
+├── index.html       the video itself
+├── compositions/    precomps
+├── assets/          images, video, audio, fonts, models
+├── three/           three.js scenes
+├── blender/         Blender files, and the frames made from them
+├── render/          finished videos: my-video-v1.mp4, my-video-v2.mp4 …
+├── review/          your comments, with pictures
+├── AGENTS.md        tells your AI agent how the project works
+└── overshoot.json   the name of the project
+```
 
-- **`review.md`** — Every note in order, with exact timestamps, frame numbers, and pixel coordinates.
-- **`01-full.png`** — The whole frame with a bright pink marker showing exactly where you pointed.
-- **`01-close.png`** — A crisp, zoomed-in crop *without* the marker, so fine details and typography stay easy to read.
-- **`01-frames.png`** — A mini storyboard strip (up to 9 frames side by side) whenever you comment on a stretch of motion.
+Everything is a normal file. You can put the folder in Git, Dropbox or a zip, and nothing is hidden in a format of our own. A new render never replaces an old one.
+
+A review is a folder like `launch-reel-v3_review`. In a project it goes to `review/`, otherwise right next to your video:
+
+- **`review.md`**: every note in order, with exact timestamps, frame numbers, and pixel coordinates.
+- **`01-full.png`**: the whole frame with a bright pink marker showing exactly where you pointed.
+- **`01-close.png`**: a crisp, zoomed-in crop *without* the marker, so fine details and typography stay easy to read.
+- **`01-frames.png`**: a mini storyboard strip (up to 9 frames side by side) whenever you comment on a stretch of motion.
 
 Saving again neatly updates the same folder. Exported a brand-new cut with the same filename? Overshoot spots the change and starts a fresh folder (`…_review-2`) so your earlier round of notes stays safe.
 
@@ -58,7 +122,7 @@ Saving again neatly updates the same folder. Exported a brand-new cut with the s
 
 ## Always Fresh, Zero Hassle
 
-Overshoot quietly checks [GitHub Releases](https://github.com/followruhulamin/Overshoot/releases) for new versions and updates itself in a couple of clicks — no hunting down installers.
+Overshoot quietly checks [GitHub Releases](https://github.com/followruhulamin/Overshoot/releases) for new versions and updates itself in a couple of clicks. No hunting down installers.
 
 - Click the version button in the title bar or press `⌘,` to pick how often it checks (daily, weekly, monthly, or never).
 - Choose **Overshoot › Check for Updates…** anytime you're curious.
@@ -77,24 +141,12 @@ npm run build    # build Overshoot.app and a .dmg in release/
 ./release.sh     # build, sign, tag, push, and publish a GitHub Release
 ```
 
-See [release.md](release.md) for the release and signing workflow.
+You need Node, Rust, and the Xcode command line tools.
 
-| File | Role |
-| --- | --- |
-| `src/main.js` | Main window: opening videos, marking frames, writing notes, saving |
-| `src/updater.js` | Update dialogs, preferences, and download progress UI |
-| `src/player.js` | Frame-accurate playback and seeking |
-| `src/camera.js`, `src/marks.js` | Snapshot rendering and pink marker overlays |
-| `src/review.js` | Generates `review.md` and the clipboard message |
-| `src-tauri/src/updater.rs` | GitHub update checks, Minisign verification, install & restart |
-| `src-tauri/src/frames.rs` | Reads exact frame timestamps from the video container |
-| `src-tauri/src/still.rs` | Grabs exact frames with macOS's native video engine |
-| `src-tauri/src/stream.rs` | Streams the video file to the player |
-| `src-tauri/src/review.rs` | Handles autosave drafts and review folder writes |
-
-Two quick notes if you change the player or snapshots:
-
-- **Never trust the `<video>` element's clock after a pause.** It can drift a few frames from what's actually on screen. `player.js` always seeks to the middle of one exact frame.
-- **Never grab stills straight from `<video>`.** It can return a stale frame. `still.rs` fetches the exact frame instead.
+The **[doc/spec](doc/spec/README.md)** folder explains how everything is meant to work: the project format, the editor, rendering, the review, and which file does what. [release.md](release.md) covers releases and signing.
 
 </details>
+
+---
+
+Made by **Ruhul Amin**. More at **[www.ruhulamin.net](https://www.ruhulamin.net)**.

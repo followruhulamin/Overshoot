@@ -1,80 +1,100 @@
 # Overshoot
 
-A Mac app for reviewing videos, made for work with an AI agent. Watch a video, click what needs
-fixing, write a comment. Overshoot saves a folder with a `review.md` and exact pictures, so the agent
-knows which moment and which spot you mean.
+**Stop typing *"around 0:12, slightly left of the logo…"* — just point at it.**
 
-## Install
+Overshoot is a lightweight Mac app for editors, motion designers, filmmakers, and creators who want to give crystal-clear video feedback in seconds. Watch your cut, click the exact spot that feels off, drop a quick note, and hit `⌘S`. Overshoot wraps everything into a tidy folder with pinpoint screenshots and a ready-to-paste summary your AI assistant (or teammate!) can follow without guessing.
 
-1. Download the latest `Overshoot_<version>.dmg` or `Overshoot_v<version>.zip` from [GitHub Releases](https://github.com/followruhulamin/Overshoot/releases/latest) and drag **Overshoot** to Applications.
-2. The first time, macOS may say it can't check the app, because it is not signed with an Apple
-   Developer account. Go to **System Settings › Privacy & Security** and press **Open Anyway**.
+---
 
-Needs macOS 13 or newer on a Mac with Apple silicon (M1 or later) or Intel.
+## Grab It & Go
 
-## Updates
+1. Download the latest **`Overshoot_0.1.0.dmg`** (or `.zip`) from **[GitHub Releases](https://github.com/followruhulamin/Overshoot/releases/latest)**.
+2. Drag **Overshoot** into your **Applications** folder.
+3. The first time you open it, macOS might pause and say it can't verify the app (we're not notarized with an Apple Developer account yet). Just head to **System Settings › Privacy & Security** and click **Open Anyway** — you only have to do this once.
 
-Overshoot automatically checks [GitHub Releases](https://github.com/followruhulamin/Overshoot/releases) for new versions and verifies every download with Minisign before installing and restarting.
+Works on **macOS 13 or newer** (Apple silicon and Intel Macs).
 
-- Open **Update Settings** with `⌘,`, the version button in the title bar, or **Overshoot › Update Settings…**.
-- Trigger a manual check from **Overshoot › Check for Updates…**.
-- Prefer updating by hand? Every update dialog includes a 1-click **Download Manually (.zip)** button.
+---
 
-## Use
+## How It Works
 
-| Do this | For |
+Drop any **MP4, MOV, or M4V** (yes, including ProRes and 4K) right onto the window, then play director:
+
+1. **Find the exact moment** — Scrub, hit `Space` to play, or step one frame at a time with `←` and `→`.
+2. **Point, box, or capture a move** — Click a spot, drag a box around a rogue pixel, or mark an `I` → `O` stretch for animations and transitions.
+3. **Say what needs love** — Jot your note and tag it **Must fix** or **Nice to have**.
+4. **Hit `⌘S` and paste** — Overshoot saves the review right next to your video and copies a neat message to your clipboard. Paste it into Claude, Codex, or your favorite AI agent (or send it to your editor) and let the fixes roll in.
+
+### Handy Shortcuts
+
+| Shortcut | What it does |
 | --- | --- |
-| Drop a video on the window, or `⌘O` | MP4, MOV and M4V, including ProRes and 4K |
-| Click the video | Point at a spot |
-| Drag on the video | Draw a box around something |
-| `C` | Comment on the whole frame |
-| `I`, then `O` | Comment on a part, for things that move or take time |
-| `Space`, `←` `→`, `⇧←` `⇧→` | Play, one frame, ten frames |
-| `⌘S` | Save the review and copy a message for your agent |
-| `⌘,` | Open Software Update settings |
+| Drop a file / `⌘O` | Open a video (MP4, MOV, or M4V) |
+| Click the video | Drop a pink pin right on a spot |
+| Drag on the video | Draw a box around an element |
+| `C` | Leave a note on the whole frame |
+| `I`, then `O` | Highlight a moving moment (start → end) |
+| `Space` | Play or pause |
+| `←` / `→` | Nudge back or forward one frame (`⇧` for 10 frames) |
+| `⌘S` | Save your review and copy the message |
+| `⌘,` | Open Update Settings |
 
-Comments are saved as soon as you add them. Overshoot opens your last video again the next time.
+No need to mash save while you're in the zone — every note auto-saves the instant you add it, and Overshoot reopens your last video when you come back.
 
-## What the agent gets
+---
 
-A folder next to the video, for example `product-video-v3_review`:
+## What Lands in Your Folder
 
-- `review.md`: every comment with its time, frame number and position in pixels
-- `01-full.png`: the whole frame with a pink mark on the spot
-- `01-close.png`: a close-up without the mark
-- `01-frames.png`: up to nine moments side by side, for comments on a part
+Right next to your video, Overshoot creates a folder like `launch-reel-v3_review`:
 
-Saving again updates the same folder. When the video file itself has changed, the next review gets
-a new folder (`…_review-2`), so older reviews are never overwritten.
+- **`review.md`** — Every note in order, with exact timestamps, frame numbers, and pixel coordinates.
+- **`01-full.png`** — The whole frame with a bright pink marker showing exactly where you pointed.
+- **`01-close.png`** — A crisp, zoomed-in crop *without* the marker, so fine details and typography stay easy to read.
+- **`01-frames.png`** — A mini storyboard strip (up to 9 frames side by side) whenever you comment on a stretch of motion.
 
-## Work on the app
+Saving again neatly updates the same folder. Exported a brand-new cut with the same filename? Overshoot spots the change and starts a fresh folder (`…_review-2`) so your earlier round of notes stays safe.
+
+---
+
+## Always Fresh, Zero Hassle
+
+Overshoot quietly checks [GitHub Releases](https://github.com/followruhulamin/Overshoot/releases) for new versions and updates itself in a couple of clicks — no hunting down installers.
+
+- Click the version button in the title bar or press `⌘,` to pick how often it checks (daily, weekly, monthly, or never).
+- Choose **Overshoot › Check for Updates…** anytime you're curious.
+- Prefer doing it yourself? Every update window has a one-click **Download Manually (.zip)** button.
+
+---
+
+<details>
+<summary><strong>Want to tinker with the code?</strong></summary>
 
 ```sh
 npm install
-npm run dev      # start the app from the source
-npm test         # needs Node and Rust
-npm run build    # makes the .dmg in release/
+npm run dev      # run Overshoot from source
+npm test         # run JS and Rust tests
+npm run build    # build Overshoot.app and a .dmg in release/
 ./release.sh     # build, sign, tag, push, and publish a GitHub Release
 ```
 
-See [release.md](release.md) for the full release and signing guide.
+See [release.md](release.md) for the release and signing workflow.
 
-| Part | What it does |
+| File | Role |
 | --- | --- |
-| `src/main.js` | The window: opening, pointing, writing, the list, saving |
-| `src/updater.js` | Software Update modal, preferences, and progress UI |
-| `src/player.js` | Moves the video by exact frames |
-| `src/camera.js`, `src/marks.js` | The pictures and the pink mark |
-| `src/review.js` | The text of `review.md` and the message for the agent |
+| `src/main.js` | Main window: opening videos, marking frames, writing notes, saving |
+| `src/updater.js` | Update dialogs, preferences, and download progress UI |
+| `src/player.js` | Frame-accurate playback and seeking |
+| `src/camera.js`, `src/marks.js` | Snapshot rendering and pink marker overlays |
+| `src/review.js` | Generates `review.md` and the clipboard message |
 | `src-tauri/src/updater.rs` | GitHub update checks, Minisign verification, install & restart |
-| `src-tauri/src/frames.rs` | Reads the start time of every frame from the file |
-| `src-tauri/src/still.rs` | Takes exact pictures with macOS's own video engine |
-| `src-tauri/src/stream.rs` | Hands the video to the player |
-| `src-tauri/src/review.rs` | Writes the review folder and the autosave |
+| `src-tauri/src/frames.rs` | Reads exact frame timestamps from the video container |
+| `src-tauri/src/still.rs` | Grabs exact frames with macOS's native video engine |
+| `src-tauri/src/stream.rs` | Streams the video file to the player |
+| `src-tauri/src/review.rs` | Handles autosave drafts and review folder writes |
 
-Two things to know before changing the player or the pictures:
+Two quick notes if you change the player or snapshots:
 
-- **Never trust the player's clock after a pause.** It can be several frames away from the picture
-  on screen. `player.js` always jumps to the middle of one exact frame.
-- **Never take pictures from the `<video>` element.** They can hold an older frame. `still.rs`
-  fetches the exact one.
+- **Never trust the `<video>` element's clock after a pause.** It can drift a few frames from what's actually on screen. `player.js` always seeks to the middle of one exact frame.
+- **Never grab stills straight from `<video>`.** It can return a stale frame. `still.rs` fetches the exact frame instead.
+
+</details>

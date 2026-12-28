@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tauri dev",
     "tauri": "tauri",
-    "tauri:build": "tauri build --bundles app && codesign --force --deep -s - src-tauri/target/release/bundle/macos/Overshoot.app && xattr -cr src-tauri/target/release/bundle/macos/Overshoot.app",
+    "tauri:build": "tauri build --bundles app --config '{\"bundle\":{\"createUpdaterArtifacts\":false}}' && codesign --force --deep -s - src-tauri/target/release/bundle/macos/Overshoot.app && xattr -cr src-tauri/target/release/bundle/macos/Overshoot.app",
     "build": "npm run tauri:build && sh scripts/make-dmg.sh",
     "test": "node --test tests/*.test.js && cargo test --manifest-path src-tauri/Cargo.toml"
   },

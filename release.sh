@@ -222,7 +222,6 @@ manifest = {
     "pub_date": pub_date,
     "platforms": {
         "darwin-aarch64": {"signature": signature, "url": tar_url},
-        "darwin-x86_64": {"signature": signature, "url": tar_url},
     },
 }
 

@@ -1,27 +1,19 @@
-# Overshoot v0.1.0 — Initial Release & In-App Updates
+# Overshoot v0.2.0
 
-The first public release of **Overshoot**, a macOS app for reviewing videos and saving structured feedback that AI agents can follow.
+Overshoot used to review finished videos. Now you can make them in it too: you change words, fonts, colours and timing by hand, and your AI agent works in the same files.
 
----
+What's new:
 
-## ✨ What's New in v0.1.0
+- Projects: choose a folder and it becomes a project. Files that are in it already get sorted, and you can put them back.
+- Script: write the script and your notes in the app.
+- Edit: change text right on the picture. There are fonts, shapes, ready-made movements, a full timeline and precomps.
+- Comments while you edit: click any point and say what should change.
+- 3D: use three.js scenes and Blender files as layers.
+- Render: save your video as H.264, HEVC or ProRes, also with a clear background. It opens in Review by itself.
+- AI agents: every project explains itself in a file called AGENTS.md. HyperFrames projects open as they are.
 
-### 🎬 Frame-Accurate Video Review
-- Open **MP4, M4V, and MOV** videos (including ProRes and 4K) by dropping them onto the window or pressing `⌘O`.
-- Step frame-by-frame (`←` / `→`, or `⇧←` / `⇧→` for 10 frames) with exact frame table seeking and native macOS frame grabs.
-- Click to point at a spot, drag to draw a box, press `C` to comment on the whole frame, or press `I` / `O` to mark a time range.
-- Saves a complete review folder (`review.md`, `-full.png`, `-close.png`, `-frames.png`) and copies a ready-to-paste prompt for your AI agent.
+Jumping around in heavy videos is smoother too, and reviewing works as before.
 
-### 🔄 Signed GitHub In-App Updater
-- Automatically checks GitHub Releases for new versions on launch and on your chosen schedule (Daily, Weekly, Monthly, or Never).
-- Includes a **Software Update** dialog and **Update Settings** window (`⌘,` or **Overshoot › Check for Updates…** / **Update Settings…**).
-- Downloads, verifies the **Minisign** cryptographic signature, installs the update in place, and restarts Overshoot automatically with live progress tracking.
-- Provides a 1-click **Download Manually (.zip)** fallback for direct browser downloads from GitHub Releases.
+To start your first project, choose File › New or Open Project…
 
----
-
-## 📦 Downloads & Verification
-
-- **Version**: `v0.1.0`
-- **Platform**: macOS 13.0+ (Apple silicon & Intel)
-- **Bundle**: `Overshoot.app`
+Overshoot needs a Mac with Apple silicon and macOS 13 or newer. How everything works: https://github.com/followruhulamin/Overshoot

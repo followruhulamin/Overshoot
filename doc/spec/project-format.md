@@ -1,22 +1,23 @@
 # The project format
 
-A project is a folder with an `overshoot.json` in it. Everything else is a normal file. The format of a composition is that of [HyperFrames](https://github.com/heygen-com/hyperframes) with a few attributes added, so a HyperFrames project opens as it is.
+A project is a folder with an `.overshoot/overshoot.json` in it. Everything else is a normal file. The format of a composition is that of [HyperFrames](https://github.com/heygen-com/hyperframes) with a few attributes added, so a HyperFrames project opens as it is.
 
 ## The folder
 
 | Path | What it is |
 | --- | --- |
-| `overshoot.json` | `{ "overshoot": 1, "name": "My video", "main": "index.html" }` |
+| `.overshoot/overshoot.json` | `{ "overshoot": 1, "name": "My video", "main": "index.html" }`. Projects from before version 0.4 have `overshoot.json` at the top, and it stays there |
 | `index.html` | The main composition |
 | `compositions/` | Precomps |
 | `script/` | Markdown: script, ideas, to-dos |
-| `assets/images`, `video`, `audio`, `fonts`, `models` | Everything the video uses |
+| `assets/images`, `video`, `audio`, `models` | Everything the video uses |
+| `assets/fonts` | Fonts that come with the project, for a Mac that doesn't have them. Made when the first font is added |
 | `three/` | three.js scenes (`.js`) |
 | `blender/` | `.blend` files. `blender/frames/<name>/` holds what Blender rendered, with a `frames.json` |
 | `render/` | Finished videos |
 | `review/` | Saved reviews, and `comments.json` with the comments made in the editor |
 | `AGENTS.md`, `CLAUDE.md` | The guide for AI agents. `CLAUDE.md` only points to `AGENTS.md` |
-| `.overshoot/` | Made by the app and safe to delete: `cli` for agents, `look/` with their pictures, `sorted.json` to undo sorting |
+| `.overshoot/` | Made by the app. All but `overshoot.json` is safe to delete, and Git leaves it out: `cli` for agents, `look/` with their pictures, `sorted.json` to undo sorting |
 
 Capital letters in the names of these folders make no difference on a normal Mac disk: `Render/` counts as `render/`. Videos in `renders/`, where HyperFrames puts them, show up in Review as well.
 
@@ -26,7 +27,7 @@ Overshoot keeps the part of `AGENTS.md` between `<!-- overshoot:start -->` and `
 
 ## Making a project
 
-Choosing a folder without `overshoot.json` offers to make it a project: name, size (1920×1080, 1080×1920, 1080×1080, 1080×1350, 3840×2160), frame rate (24, 25, 30, 50, 60) and length. Files that exist are never replaced. A composition that is there already becomes the main one.
+Choosing a folder without these settings offers to make it a project: name, size (1920×1080, 1080×1920, 1080×1080, 1080×1350, 3840×2160), frame rate (24, 25, 30, 50, 60) and length. Files that exist are never replaced. A composition that is there already becomes the main one.
 
 A home folder, Desktop, Documents and the like, or a whole disk, is refused: a project needs a folder of its own.
 
@@ -62,7 +63,7 @@ An HTML file with one element that has `data-composition-id`. Its children, and 
 | --- | --- |
 | `data-start` | Seconds, or after another layer: `title`, `title + 0.5`, `title - 1` |
 | `data-duration` | Seconds. Without it, media and precomps play to their own end and images show for 3 seconds |
-| `data-hidden` | Not shown and not heard |
+| `data-hidden` | Not shown and not heard. Precomps, scenes and Blender frames in it only load once it is shown |
 | `data-locked` | Can't be selected on the stage |
 | `data-name` | Name in the timeline |
 

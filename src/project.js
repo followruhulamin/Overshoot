@@ -9,6 +9,8 @@ export const project = {
   name: '',
   main: 'index.html',
   settings: {},
+  /** The file they are in. Projects from before version 0.4 have it at the top. */
+  settingsPath: '.overshoot/overshoot.json',
   /** { path, kind, size, modified } for every file. */
   files: [],
 };
@@ -28,8 +30,8 @@ export const isVideo = (path) => /\.(mp4|m4v|mov)$/i.test(path);
 export const renders = () => project.files.filter(({ path }) => isRender(path) && isVideo(path)).sort((a, b) => b.modified - a.modified || b.path.localeCompare(a.path, undefined, { numeric: true }));
 
 export async function openProject(path) {
-  const { path: root, settings, files } = await invoke('open_project', { path });
-  Object.assign(project, { path: root, settings, files, name: settings.name || nameOf(root), main: settings.main || 'index.html' });
+  const { path: root, settings, settings_path: settingsPath, files } = await invoke('open_project', { path });
+  Object.assign(project, { path: root, settings, settingsPath, files, name: settings.name || nameOf(root), main: settings.main || 'index.html' });
   await refreshGuide().catch(() => {}); // a project on a locked disk can still be opened
   return project;
 }
@@ -55,7 +57,7 @@ export const template = async (name) => {
 
 export async function saveSettings(changes) {
   Object.assign(project.settings, changes);
-  await invoke('write_text', { path: 'overshoot.json', text: `${JSON.stringify(project.settings, null, 2)}\n`, seen: null });
+  await invoke('write_text', { path: project.settingsPath, text: `${JSON.stringify(project.settings, null, 2)}\n`, seen: null });
   project.name = project.settings.name || project.name;
   project.main = project.settings.main || project.main;
 }

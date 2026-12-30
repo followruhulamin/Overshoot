@@ -99,13 +99,12 @@ My video/
 ├── script/          your script, ideas and to-dos
 ├── index.html       the video itself
 ├── compositions/    precomps
-├── assets/          images, video, audio, fonts, models
+├── assets/          images, video, audio, models, and fonts if you add any
 ├── three/           three.js scenes
 ├── blender/         Blender files, and the frames made from them
 ├── render/          finished videos: my-video-v1.mp4, my-video-v2.mp4 …
 ├── review/          your comments, with pictures
-├── AGENTS.md        tells your AI agent how the project works
-└── overshoot.json   the name of the project
+└── AGENTS.md        tells your AI agent how the project works
 ```
 
 Everything is a normal file. You can put the folder in Git, Dropbox or a zip, and nothing is hidden in a format of our own. A new render never replaces an old one.

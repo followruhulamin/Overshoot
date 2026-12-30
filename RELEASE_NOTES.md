@@ -1,17 +1,17 @@
-# Overshoot v0.3.0
+# Overshoot v0.4.0
 
-Fixed: in heavy scenes you could hear only parts of the voice over and other sounds while playing in Edit. Now every sound plays in full and at the right moment, even when the picture is slow. Rendered videos always had the right sound.
+Heavy projects are much lighter. In a real 90-second 3D project, memory after opening went from 1.9 GB to about 0.9 GB, opening took 1.5 seconds instead of 3.6, and the heaviest part played at its full 30 frames a second instead of 13.
 
-New:
+- Hidden layers no longer load until you show them. This also saves time when rendering.
+- Playing draws every frame of the video once, also on a fast screen.
+- When an AI agent saves files, the picture only loads again if it uses one of them, and not while you are somewhere else.
+- Memory of the old picture is given back much sooner after a reload.
 
-- Preview resolution: play in full, half, third or quarter resolution, so heavy 3D scenes and Blender frames run more smoothly. The rendered video stays sharp.
-- Full screen preview: the button below the picture, or press F.
-- The panels on the left and right can be made wider or narrower. Double-click an edge for the usual width.
-- Every kind of layer has its own colour in the timeline.
-- Render GIF and APNG, with loop on or off, a transparent background if you want it, and fewer frames for smaller files.
-- Render only the sound, as WAV, MP3, M4A or FLAC.
-- AI agents can make all of these files too.
+New projects are tidier:
 
-A transparent background only shows where your composition has no background colour of its own.
+- `overshoot.json` is now inside the `.overshoot` folder. Projects you already have stay as they are and keep working.
+- The fonts folder is only made when you add a font.
+
+Older versions of Overshoot can't open a project made with this one.
 
 Overshoot needs a Mac with Apple silicon and macOS 13 or newer. How everything works: https://github.com/followruhulamin/Overshoot

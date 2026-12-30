@@ -25,7 +25,10 @@ register('edit', {
   async enter() {
     stage.fit();
     renderLibrary();
-    if (editor.state.path) editor.render();
+    if (editor.state.path) {
+      editor.render();
+      editor.catchUp();
+    }
     else await editor.open(project.main).catch(toast);
   },
   async leave() {

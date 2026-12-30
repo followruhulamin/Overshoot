@@ -11,8 +11,8 @@ const wish = { name: 'Fish & "Chips"', width: 1080, height: 1920, fps: 25, durat
 
 test('a new project has everything and nothing is left to fill in', () => {
   const files = new Map(projectFiles(templates, wish, { main: 'index.html', isNew: true }));
-  assert.deepEqual([...files.keys()], ['overshoot.json', 'AGENTS.md', 'CLAUDE.md', 'script/script.md', 'index.html']);
-  assert.deepEqual(JSON.parse(files.get('overshoot.json')), { overshoot: 1, name: wish.name, main: 'index.html' });
+  assert.deepEqual([...files.keys()], ['.overshoot/overshoot.json', 'AGENTS.md', 'CLAUDE.md', 'script/script.md', 'index.html']);
+  assert.deepEqual(JSON.parse(files.get('.overshoot/overshoot.json')), { overshoot: 1, name: wish.name, main: 'index.html' });
   for (const [path, text] of files) assert.doesNotMatch(text, /\{\{\w+\}\}/, path);
   const comp = readComposition(files.get('index.html'));
   assert.deepEqual([comp.width, comp.height, comp.fps, comp.duration, comp.layers[0].name], [1080, 1920, 25, 12, wish.name]);

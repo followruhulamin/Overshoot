@@ -377,6 +377,7 @@ fn main() {
         .manage(updater::PendingUpdate::default())
         .manage(project::Workspace::default())
         .manage(serve::Stage::default())
+        .manage(serve::Asked::default())
         .manage(render::Darkroom::default())
         .manage(footage::Projector::default())
         .manage(blender::Kiln::default())
@@ -451,6 +452,7 @@ fn main() {
             render::stop_render,
             render::picture_comp,
             serve::set_stage,
+            serve::is_used,
             blender::blender_scene,
             blender::new_blender,
             blender::render_blender,
@@ -526,6 +528,19 @@ fn scripted(builder: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
                 window.set_position(LogicalPosition::new(width - 24.0, 60.0))?;
             }
             window.set_always_on_top(true)?;
+            // Somebody who works on this Mac clicks there too, and that must not stop the test.
+            window.set_ignore_cursor_events(true)?;
+            // A strip of a window also counts as hidden after a while, and then it runs slowly.
+            #[cfg(target_os = "macos")]
+            window.with_webview(|view| {
+                use objc2::{msg_send, runtime::NSObjectProtocol, sel};
+                // SAFETY: the pointer is the web view of this window, on the main thread.
+                let view = unsafe { &*view.inner().cast::<objc2_web_kit::WKWebView>() };
+                if view.respondsToSelector(sel!(_setWindowOcclusionDetectionEnabled:)) {
+                    // SAFETY: a private switch, which this version of WebKit has.
+                    let _: () = unsafe { msg_send![view, _setWindowOcclusionDetectionEnabled: false] };
+                }
+            })?;
             // `OVERSHOOT_SIZE=960x620` shows whether everything still fits in a small window.
             let size = std::env::var("OVERSHOOT_SIZE").unwrap_or_default();
             if let Some((Ok(width), Ok(height))) = size.split_once('x').map(|(width, height)| (width.parse::<f64>(), height.parse())) {

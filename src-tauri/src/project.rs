@@ -19,11 +19,19 @@ use std::time::{Duration, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, State, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
-pub const SETTINGS: &str = "overshoot.json";
-/// Overshoot's own corner of a project. Everything in it can be made again.
+/// The name of a project and its main composition.
+pub const SETTINGS: &str = ".overshoot/overshoot.json";
+/// Where projects from before version 0.4 have it. It stays there.
+const OLD_SETTINGS: &str = "overshoot.json";
+/// Overshoot's own corner of a project. Everything in it but the settings can be made again.
 pub const CORNER: &str = ".overshoot";
 pub const FOLDERS: [&str; 11] =
     ["script", "compositions", "assets/images", "assets/video", "assets/audio", "assets/fonts", "assets/models", "three", "blender", "render", "review"];
+/// The folders that every project has. A project only needs one for fonts when it brings its own, and
+/// adding a font makes it.
+fn usual_folders() -> impl Iterator<Item = &'static str> {
+    FOLDERS.into_iter().filter(|folder| *folder != crate::fonts::FOLDER)
+}
 /// More files than this is not a video project, but somebody's whole disk.
 const MOST_FILES: usize = 5000;
 /// A text file that is larger was not written by hand.
@@ -233,6 +241,8 @@ struct Recent {
 #[derive(Serialize)]
 pub struct Project {
     path: PathBuf,
+    /// The file with the settings, from the project folder.
+    settings_path: &'static str,
     settings: Map<String, Value>,
     files: Vec<Entry>,
 }
@@ -264,7 +274,7 @@ pub fn look_at(path: PathBuf) -> Result<Look, String> {
     if !info.is_dir() {
         return Ok(Look::File);
     }
-    if path.join(SETTINGS).is_file() {
+    if settings_at(&path).is_some() {
         return Ok(Look::Project);
     }
     if let Some(reason) = too_wide(&path) {
@@ -295,7 +305,7 @@ pub fn create_project(path: PathBuf, files: Vec<(String, String)>, moves: Vec<Mo
     }
     let fail = |error: io::Error| format!("The project could not be made. {}", explain(&error));
     let root = path.canonicalize().map_err(fail)?;
-    for folder in FOLDERS {
+    for folder in usual_folders() {
         fs::create_dir_all(root.join(folder)).map_err(fail)?;
     }
     sort::run(&root, &moves).map_err(fail)?;
@@ -319,7 +329,7 @@ pub fn open_project(path: PathBuf, app: AppHandle, workspace: State<'_, Workspac
     let fail = |error: &io::Error| format!("Can’t open this project. {}", explain(error));
     let root = path.canonicalize().map_err(|error| fail(&error))?;
     let settings = settings(&root)?;
-    for folder in FOLDERS {
+    for folder in usual_folders() {
         // On a disk that can't be written to, the project can still be looked at.
         let _ = fs::create_dir_all(root.join(folder));
     }
@@ -334,14 +344,20 @@ pub fn open_project(path: PathBuf, app: AppHandle, workspace: State<'_, Workspac
     recent.insert(0, Recent { path: root.clone(), name });
     recent.truncate(12);
     remember(&app, &root, &recent);
-    Ok(Project { path: root, settings, files })
+    Ok(Project { settings_path: settings_at(&root).unwrap_or(SETTINGS), path: root, settings, files })
+}
+
+/// Where the settings of this project are, when it is one.
+fn settings_at(root: &Path) -> Option<&'static str> {
+    [SETTINGS, OLD_SETTINGS].into_iter().find(|file| root.join(file).is_file())
 }
 
 pub fn settings(root: &Path) -> Result<Map<String, Value>, String> {
-    let bytes = fs::read(root.join(SETTINGS)).map_err(|_| format!("There is no {SETTINGS} in this folder, so it is not an Overshoot project."))?;
+    let file = settings_at(root).ok_or_else(|| format!("There is no {SETTINGS} in this folder, so it is not an Overshoot project."))?;
+    let bytes = fs::read(root.join(file)).map_err(|error| format!("{file} can’t be read. {}", explain(&error)))?;
     match serde_json::from_slice(&bytes) {
         Ok(Value::Object(settings)) => Ok(settings),
-        _ => Err(format!("{SETTINGS} can’t be read. It should hold a name and the main composition, like {{ \"name\": \"My video\", \"main\": \"index.html\" }}.")),
+        _ => Err(format!("{file} can’t be read. It should hold a name and the main composition, like {{ \"name\": \"My video\", \"main\": \"index.html\" }}.")),
     }
 }
 
@@ -349,7 +365,8 @@ pub fn settings(root: &Path) -> Result<Map<String, Value>, String> {
 fn furnish(root: &Path) -> io::Result<()> {
     let corner = root.join(CORNER);
     fs::create_dir_all(&corner)?;
-    fs::write(corner.join(".gitignore"), "*\n")?;
+    // Git keeps the settings, and nothing else in here.
+    fs::write(corner.join(".gitignore"), "*\n!.gitignore\n!overshoot.json\n")?;
     let app = std::env::current_exe()?;
     let quoted = app.to_string_lossy().replace('\'', r"'\''");
     let script = format!("#!/bin/sh\n# Lets an AI agent look at this project and render it. Overshoot writes this file.\nexec '{quoted}' \"$@\" --project \"$(cd \"$(dirname \"$0\")/..\" && pwd)\"\n");
@@ -383,7 +400,7 @@ fn remember(app: &AppHandle, last: &Path, recent: &[Recent]) {
 /// Projects from before that are still there.
 #[tauri::command(async)]
 pub fn recent_projects(app: AppHandle) -> Value {
-    json!(recents(&app).into_iter().filter(|one| one.path.join(SETTINGS).is_file()).collect::<Vec<_>>())
+    json!(recents(&app).into_iter().filter(|one| settings_at(&one.path).is_some()).collect::<Vec<_>>())
 }
 
 /// Tells the window which files changed, a moment after the last change of a group.
@@ -661,13 +678,24 @@ pub mod tests {
     fn a_new_project_keeps_what_was_there() {
         let room = Room::new("create");
         room.put("AGENTS.md", "mine");
-        let files = [("overshoot.json", "{\"name\":\"A\"}"), ("AGENTS.md", "yours"), ("script/script.md", "# A")];
+        let files = [(SETTINGS, "{\"name\":\"A\"}"), ("AGENTS.md", "yours"), ("script/script.md", "# A")];
         create_project(room.0.clone(), files.map(|(path, text)| (path.into(), text.into())).to_vec(), vec![]).unwrap();
         assert_eq!(fs::read_to_string(room.0.join("AGENTS.md")).unwrap(), "mine");
-        assert_eq!(room.all(), ["AGENTS.md", "overshoot.json", "script/script.md"]);
-        assert!(FOLDERS.iter().all(|folder| room.0.join(folder).is_dir()));
+        assert_eq!(room.all(), ["AGENTS.md", "script/script.md"]);
+        assert!(usual_folders().all(|folder| room.0.join(folder).is_dir()));
+        assert!(!room.0.join("assets/fonts").exists(), "only when there is a font");
         assert_eq!(settings(&room.0).unwrap()["name"], "A");
         assert!(create_project(room.0.clone(), vec![("../x".into(), "x".into())], vec![]).is_err());
+    }
+
+    #[test]
+    fn the_settings_of_older_projects_stay_where_they_are() {
+        let room = Room::new("settings");
+        assert!(settings(&room.0).is_err());
+        room.put(OLD_SETTINGS, "{\"name\":\"Old\"}");
+        assert_eq!((settings_at(&room.0), settings(&room.0).unwrap()["name"].as_str()), (Some(OLD_SETTINGS), Some("Old")));
+        room.put(SETTINGS, "{\"name\":\"New\"}");
+        assert_eq!((settings_at(&room.0), settings(&room.0).unwrap()["name"].as_str()), (Some(SETTINGS), Some("New")));
     }
 
     #[test]

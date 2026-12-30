@@ -53,7 +53,7 @@ export const fileName = (name) => name.normalize('NFC').toLowerCase().replace(/[
 export function projectFiles(templates, wish, { main, isNew }) {
   const values = { ...wish, main, ...titlePlace(wish) };
   return [
-    ['overshoot.json', `${JSON.stringify({ overshoot: 1, name: wish.name, main }, null, 2)}\n`],
+    ['.overshoot/overshoot.json', `${JSON.stringify({ overshoot: 1, name: wish.name, main }, null, 2)}\n`],
     ['AGENTS.md', fill(templates['AGENTS.md'], values)],
     ['CLAUDE.md', templates['CLAUDE.md']],
     ['script/script.md', fill(templates['script.md'], values)],

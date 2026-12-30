@@ -16,6 +16,7 @@ export default async function ({ canvas, width, height, pixelRatio, duration, pa
 - `params` are the settings somebody can change in the app: colours, numbers, words, and true or false. The changed ones are kept in `data-params` of the layer, so a scene can be used twice with other settings.
 - The function that comes back gets the time in seconds from the start of the layer. It has to draw from that time alone.
 - *New… › three.js scene* makes a scene to start from. A 3D model (`.glb`, `.gltf`, `.obj`, `.fbx`, `.stl` and others) that is added to the video gets a scene of its own.
+- A scene that uses `pixelRatio` gets lighter with the resolution of the preview. One that has a fixed size does not.
 - three.js draws with WebGL here. Its WebGPU renderer is not included.
 
 ## Blender

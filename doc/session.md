@@ -13,9 +13,13 @@ What was worked on, and what comes next. The newest day is on top.
 - **Render has two tabs.** Video also makes GIF and APNG, with loop, transparent background and frame rate. Audio only makes WAV, MP3, M4A and FLAC. The commands for agents can do all of it too.
 
 - Released as v0.3.0.
+- **Heavy projects use less memory and play smoothly.** Measured on a copy of a real project with a 3D film of 90 seconds: 1.9 → 0.9 GB after opening, 3.6 → 1.5 s to open, and 13 → 30 frames a second in its heaviest part. Hidden layers don't load, every frame is drawn once, only files that are used load the page again, and an old page gives back its graphics memory.
+- **New projects** have their settings in `.overshoot/overshoot.json`, and `assets/fonts` is only made for the first font. Older projects stay as they are.
+- Released as v0.4.0.
 
 ### Next
 
+- After many saves in a row memory still goes up to about 2 GB for a while, until WebKit cleans up.
 - Try full screen by hand: the test window stays at the edge of the screen, so only the layout and the keys were tested.
 
 ## 28 December 2026

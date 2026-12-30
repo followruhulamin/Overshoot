@@ -156,10 +156,22 @@ export async function filesChanged(paths) {
   for (const path of paths) if (path !== state.path) stores.get(path)?.file.check();
   // Blender makes its frames one by one. They only count when the whole folder of them is there.
   const matters = (path) => /^(compositions|assets|three|blender)\//.test(path) && path !== state.path && !/^blender\/frames\/.*\/.*\.(?!json)/.test(path);
-  if (!paths.some(matters)) return;
+  const changed = paths.filter(matters);
+  if (!changed.length || !(await invoke('is_used', { paths: changed }).catch(() => true))) return;
+  // Nobody is looking, so it can wait. An agent often changes a file many times in a row.
+  if (document.hidden || document.body.dataset.view !== 'edit') return void (outdated = true);
   clearTimeout(freshening);
   freshening = setTimeout(() => state.path && present({ fresh: true }), 250);
 }
+
+/** Whether files changed while nobody was looking at the page. */
+let outdated = false;
+export function catchUp() {
+  if (!outdated || document.hidden || document.body.dataset.view !== 'edit') return;
+  outdated = false;
+  if (state.path) void present({ fresh: true });
+}
+document.addEventListener('visibilitychange', catchUp);
 
 /** Loads the page again behind the one that shows, as soon as that is in nobody's way. */
 function renew(delay, path = state.path) {
@@ -340,6 +352,8 @@ export function go(time) {
 export const stepFrames = (count) => go((frameNumber() + count) / state.comp.fps);
 
 let started = null;
+/** The number of the frame the page was asked for last, while it plays. */
+let drawn = null;
 /** A short part that is shown once, such as how a layer arrives: { from, to, back }. */
 let part = null;
 const limits = () => (part ? [part.from, part.to] : (state.range ?? [0, state.comp.duration]));
@@ -350,6 +364,7 @@ export function play() {
   const [first, last] = limits();
   if (state.time < first - 0.001 || state.time >= last - frameLength() * 1.5) state.time = first;
   state.playing = true;
+  drawn = null;
   started = { at: performance.now(), from: state.time };
   document.body.classList.add('previewing');
   stage.refresh();
@@ -366,7 +381,9 @@ function tick(now) {
     started = { at: now, from: first };
     state.time = first;
   }
-  page.play(state.time);
+  // The screen may be quicker than the video. Drawing the same frame twice is work for nothing.
+  const frame = Math.floor(state.time * state.comp.fps + 0.001);
+  if (frame !== drawn) page.play((drawn = frame) / state.comp.fps);
   timeline.moveHead(true);
   requestAnimationFrame(tick);
 }

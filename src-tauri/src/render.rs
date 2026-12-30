@@ -4,7 +4,7 @@ use crate::animate::{Animation, Look, FASTEST_GIF};
 use crate::capture::Camera;
 use crate::encode::{Encoder, Format, Rate};
 use crate::footage::Projector;
-use crate::project::{place, relative, Workspace, SETTINGS};
+use crate::project::{place, relative, settings, Workspace};
 use crate::sound::{self, Track};
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
@@ -235,9 +235,9 @@ fn shoot<T: Send>(total: usize, stop: &AtomicBool, progress: &mut impl FnMut(usi
 
 /// `index.html` is called after the project, every other composition after itself.
 fn base_name(root: &Path, order: &Order) -> String {
-    let settings: Value = fs::read(root.join(SETTINGS)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    let settings = settings(root).unwrap_or_default();
     let stem = Path::new(&order.comp).file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    let project = settings["name"].as_str().filter(|_| stem == "index").map(str::to_owned);
+    let project = settings.get("name").and_then(Value::as_str).filter(|_| stem == "index").map(str::to_owned);
     let name = order.name.clone().filter(|name| !name.trim().is_empty()).or(project).unwrap_or(stem);
     let name: String = name.trim().chars().map(|letter| if letter.is_alphanumeric() || " -_.".contains(letter) { letter } else { '-' }).take(80).collect();
     name.trim_start_matches(['.', ' ']).to_owned()
@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn names_come_from_the_project_or_the_composition() {
         let room = Room::new("names-render");
-        room.put(SETTINGS, r#"{ "name": "Spring / Launch" }"#);
+        room.put(crate::project::SETTINGS, r#"{ "name": "Spring / Launch" }"#);
         let order = |comp: &str, name: Option<&str>| Order { comp: comp.into(), format: Format::H264, scale: 1.0, from: None, to: None, name: name.map(Into::into), once: false, clear: false, fps: None };
         assert_eq!(base_name(&room.0, &order("index.html", None)), "Spring - Launch");
         assert_eq!(base_name(&room.0, &order("compositions/intro.html", None)), "intro");

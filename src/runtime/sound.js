@@ -2,6 +2,8 @@
 // moment, so when the picture is heavy it misses words. Here files are decoded beforehand, and each
 // sound is given to macOS a little early with its exact moment. A slow picture can't disturb it.
 
+globalThis.addEventListener?.('pagehide', () => void context?.close());
+
 /** Longer files would take too much memory. They play as elements. */
 const LONGEST = 300;
 /** How far ahead a sound is planned: longer than a heavy scene ever holds up the page. */

@@ -77,15 +77,28 @@ async function prepare() {
 /** Fetches what an element and everything in it need: pictures, sound, precomps and scenes. */
 function adopt(element) {
   // What it was before a change no longer counts.
-  for (const one of [element, ...element.querySelectorAll('*')]) for (const known of [children, scenes, reels]) known.delete(one);
+  for (const one of [element, ...element.querySelectorAll('*')]) for (const known of [children, scenes, reels, loaded]) known.delete(one);
   const all = (selector) => [...(element.matches(selector) ? [element] : []), ...element.querySelectorAll(selector)];
   return Promise.all([
     ...all('img').map(picture),
     ...all(MEDIA).map(media),
-    ...all('[data-composition-src]').map(precomp),
-    ...all('[data-three]').map(scene),
-    ...all('[data-blender]').map(blenderFrames),
+    wake(all('[data-composition-src], [data-three], [data-blender]')),
   ]);
+}
+
+/** Precomps, scenes and Blender frames that are there, or on their way. */
+const loaded = new WeakSet();
+
+/** A hidden layer can hold a whole film. It only loads once it is shown, unless nobody wrote down how
+ *  long it is: then only the precomp itself knows. */
+const sleeps = (element) => Boolean(element.closest('[data-hidden]')) && !(element.matches('[data-composition-src]') && !element.closest('[data-duration]:not([data-composition-id])'));
+
+/** Loads what is shown and was not loaded yet. */
+function wake(elements = [...root.querySelectorAll('[data-composition-src], [data-three], [data-blender]')]) {
+  const due = elements.filter((element) => !loaded.has(element) && !sleeps(element));
+  for (const element of due) loaded.add(element);
+  const load = (element) => (element.matches('[data-composition-src]') ? precomp : element.matches('[data-three]') ? scene : blenderFrames)(element);
+  return Promise.all(due.map(load));
 }
 
 /** A precomp may be wrapped in a <template>. Then its scripts have to start one by one, in order. */
@@ -721,6 +734,8 @@ window.__overshoot = {
   release,
   build,
   adopt,
+  wake,
+  address,
   atRest,
   naturalLength,
   startOf,

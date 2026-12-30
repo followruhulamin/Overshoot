@@ -7,10 +7,10 @@
 //! These pages run scripts that are not from Overshoot. They have an address of their own, so they
 //! can't reach the window around them, its commands, or any file outside of the project.
 
-use crate::project::{list, place, Workspace};
+use crate::project::{list, place, relative, Workspace};
 use crate::{fonts, footage, proxy, render, stream};
 use percent_encoding::percent_decode_str;
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::http::{header, Request, Response, StatusCode};
@@ -43,6 +43,28 @@ pub fn set_stage(html: String, stage: State<'_, Stage>) -> u32 {
         pages.kept.pop_front();
     }
     number
+}
+
+/// The files that pages asked for, also the ones that were not there. When another file changes, no
+/// page has to load again.
+#[derive(Default)]
+pub struct Asked(Mutex<HashSet<String>>);
+
+impl Asked {
+    fn add(&self, path: &str) {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).insert(path.to_lowercase());
+    }
+
+    fn has(&self, path: &str) -> bool {
+        self.0.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).contains(&path.to_lowercase())
+    }
+}
+
+/// Whether a page on the stage may look different after these files changed. Fonts always count: every
+/// page gets a list of all of them.
+#[tauri::command]
+pub fn is_used(paths: Vec<String>, asked: State<'_, Asked>) -> bool {
+    paths.iter().any(|path| stream::kind(Path::new(path)).starts_with("font/") || asked.has(path))
 }
 
 impl Stage {
@@ -80,6 +102,17 @@ fn reply(app: &AppHandle, request: &Request<Vec<u8>>) -> Result<Response<Vec<u8>
     let asked = |name: &str| url.query_pairs().find(|(key, _)| key == name).map(|(_, value)| value.into_owned());
     let root = app.state::<Workspace>().root()?;
     let missing = || format!("{path} is not in the project.");
+    // The small pictures in the list of files have a `v`. Those are not in a page.
+    if asked("v").is_none() {
+        let wanted = if path.starts_with(OURS) { asked("path") } else { Some(path.clone()) };
+        if let Some(wanted) = wanted {
+            let app = app.state::<Asked>();
+            app.add(&wanted);
+            if let Some(file) = find(&root, &wanted) {
+                app.add(&relative(&root, &file));
+            }
+        }
+    }
 
     if let Some(ours) = path.strip_prefix(OURS) {
         return match ours {

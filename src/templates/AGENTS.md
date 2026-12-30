@@ -12,12 +12,13 @@ Overshoot app, and you edit the same files as text. Both see each other's change
 | `script/` | What the video should say and show. **Read this first.** |
 | `{{main}}` | The main composition: the video itself |
 | `compositions/` | Precomps: compositions that are used inside others |
-| `assets/images`, `video`, `audio`, `fonts`, `models` | Everything the video uses |
+| `assets/images`, `video`, `audio`, `models` | Everything the video uses |
+| `assets/fonts` | Font files, only for fonts that are not on this Mac. Make the folder when you need it |
 | `three/` | three.js scenes |
 | `blender/` | Blender files. `blender/frames/` holds their rendered pictures, don't edit those |
 | `review/` | Comments from the person, with pictures. Work through these when asked |
 | `render/` | Finished videos |
-| `overshoot.json` | The name of the project and its main composition |
+| `.overshoot/` | Overshoot's own files. Leave them alone, and use `cli` as below |
 
 **Every path in every file counts from this folder**, also inside `compositions/`. Write
 `assets/images/logo.png`, never `../assets/images/logo.png`.
@@ -184,6 +185,9 @@ export default async function ({ canvas, width, height, pixelRatio, duration, pa
   };
 }
 ```
+
+Use the `pixelRatio` you get, also for render targets of your own: that is how the person makes the preview
+lighter. Heavy models, textures and several passes per frame slow the preview down.
 
 ### Blender
 

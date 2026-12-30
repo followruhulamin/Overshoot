@@ -154,6 +154,7 @@ async function patch(changes) {
     else fresh.push(...alter(change));
   }
   await Promise.all(fresh.map((element) => page.adopt(element)));
+  await page.wake(); // a layer that was hidden may show now
   page.build();
   await page.pause();
 }
@@ -428,11 +429,15 @@ function lengths() {
 }
 
 /** The values a three.js scene or a precomp lets people change. */
-function settings(index) {
+async function settings(index) {
   const element = find(index);
   if (!element) return null;
-  if (element.hasAttribute('data-three')) return Object.entries(page.sceneOf(element)?.usual ?? {}).map(([id, value]) => ({ id, value }));
-  const inner = element.querySelector(':scope > iframe')?.contentDocument;
+  if (element.hasAttribute('data-three')) {
+    // A hidden scene is not there yet, but its file knows them.
+    const usual = page.sceneOf(element)?.usual ?? (await import(page.address(element.getAttribute('data-three')).href).then((module) => module.params, () => null));
+    return Object.entries(usual ?? {}).map(([id, value]) => ({ id, value }));
+  }
+  const inner = element.querySelector(':scope > iframe')?.contentDocument ?? (await fetch(page.address(element.getAttribute('data-composition-src') ?? '')).then(async (answer) => new DOMParser().parseFromString(await answer.text(), 'text/html'), () => null));
   const text = inner?.querySelector('[data-composition-variables]')?.getAttribute('data-composition-variables');
   try {
     return JSON.parse(text ?? '[]').map((one) => ({ ...one, value: one.default }));

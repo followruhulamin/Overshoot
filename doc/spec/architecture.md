@@ -46,7 +46,9 @@ A [Tauri 2](https://tauri.app) app. The window is plain JavaScript modules, HTML
 
 1. The hand moves something on the stage. `stage.js` turns pixels of the screen into pixels of the video.
 2. `edits.js` says which characters of the HTML change. `editor.js` puts them in the text and in the undo list.
-3. The page on the stage gets the same change without loading again. When that isn't possible, a new page loads behind the old one and takes its place.
+3. The page on the stage gets the same change without loading again. When that isn't possible, a new page loads behind the old one and takes its place. The old one gives back its graphics memory at once (`runtime/prelude.js`).
+
+When files change, the page only loads again if it asked for one of them (`is_used` in `serve.rs`), and not while nobody looks at Edit. Playing draws every frame of the video once, however quick the screen is.
 4. `shared.js` writes the file a moment later, if it is still the file it knows.
 
 ## Two rules for video

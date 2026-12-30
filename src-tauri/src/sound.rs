@@ -1,5 +1,6 @@
 //! Mixes the sound of a video: every clip in its place, with its own volume, fades and speed.
 
+use crate::encode::Format;
 use crate::media::{asset, number, said, settings};
 use objc2::rc::{autoreleasepool, Retained};
 use objc2_av_foundation::{AVAssetReader, AVAssetReaderAudioMixOutput, AVAudioTimePitchAlgorithmSpectral, AVMediaTypeAudio, AVMutableComposition};
@@ -9,7 +10,9 @@ use objc2_core_media::{kCMTimeZero, CMAudioFormatDescriptionCreate, CMAudioSampl
 use objc2_foundation::{NSArray, NSString};
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::fs;
 use std::path::Path;
+use std::process::Command;
 use std::ptr::NonNull;
 use std::rc::Rc;
 
@@ -157,6 +160,80 @@ pub fn peaks(path: &Path) -> Result<Vec<u8>, String> {
     let samples = decode(path, 0.0, f64::MAX, 1.0)?;
     let loudest = |piece: &[f32]| (piece.iter().fold(0.0_f32, |peak, sample| peak.max(sample.abs())).min(1.0) * 255.0).round() as u8;
     Ok(samples.chunks(RATE / 50 * 2).map(loudest).collect())
+}
+
+/// Writes the mix as a file of its own.
+pub fn save(samples: &[f32], path: &Path, format: Format) -> Result<(), String> {
+    let write = |path: &Path, bytes: Vec<u8>| fs::write(path, bytes).map_err(|error| crate::explain(&error));
+    let how: &[&str] = match format {
+        Format::Mp3 => return write(path, mp3(samples)?),
+        Format::M4a => &["-f", "m4af", "-d", "aac", "-b", "256000", "-q", "127"],
+        Format::Flac => &["-f", "flac", "-d", "flac"],
+        _ => return write(path, wav(samples)?),
+    };
+    // The converter of macOS makes these two out of a WAV.
+    let plain = path.with_extension("wav-part");
+    let done = write(&plain, wav(samples)?).and_then(|()| {
+        let answer = Command::new("/usr/bin/afconvert").args(how).arg(&plain).arg(path).output().map_err(|error| crate::explain(&error))?;
+        if answer.status.success() {
+            Ok(())
+        } else {
+            Err(format!("The sound could not be packed. {}", String::from_utf8_lossy(&answer.stderr).lines().next().unwrap_or_default()))
+        }
+    });
+    let _ = fs::remove_file(&plain);
+    done
+}
+
+/// 24 bits, two channels.
+fn wav(samples: &[f32]) -> Result<Vec<u8>, String> {
+    const FRAME: u32 = 6;
+    let size = u32::try_from(samples.len() * 3).ok().filter(|size| *size < u32::MAX - 64).ok_or("This is too long for a WAV file.")?;
+    let mut file = Vec::with_capacity(44 + size as usize);
+    file.extend(b"RIFF");
+    file.extend((36 + size).to_le_bytes());
+    file.extend(b"WAVEfmt ");
+    file.extend(16_u32.to_le_bytes());
+    file.extend([1, 0, 2, 0]);
+    file.extend((RATE as u32).to_le_bytes());
+    file.extend((RATE as u32 * FRAME).to_le_bytes());
+    file.extend([FRAME as u8, 0, 24, 0]);
+    file.extend(b"data");
+    file.extend(size.to_le_bytes());
+    for sample in samples {
+        let value = (f64::from(sample.clamp(-1.0, 1.0)) * 8_388_607.0).round() as i32;
+        file.extend(&value.to_le_bytes()[..3]);
+    }
+    Ok(file)
+}
+
+/// macOS can play MP3 but not make it, so LAME does that. 320 kbit/s, the best there is.
+fn mp3(samples: &[f32]) -> Result<Vec<u8>, String> {
+    use mp3lame_encoder::{Bitrate, Builder, FlushNoGap, InterleavedPcm, Quality};
+    let fail = |error: &dyn std::fmt::Display| format!("The MP3 could not be made. {error}");
+    let mut encoder = Builder::new()
+        .ok_or("There is not enough memory for the sound.")?
+        .with_num_channels(2)
+        .and_then(|how| how.with_sample_rate(RATE as u32))
+        .and_then(|how| how.with_brate(Bitrate::Kbps320))
+        .and_then(|how| how.with_quality(Quality::NearBest))
+        .and_then(|how| how.with_to_write_vbr_tag(true))
+        .and_then(Builder::build)
+        .map_err(|error| fail(&error))?;
+    let mut file = Vec::new();
+    for piece in samples.chunks(RATE * 2) {
+        file.reserve(mp3lame_encoder::max_required_buffer_size(piece.len() / 2));
+        encoder.encode_to_vec(InterleavedPcm(piece), &mut file).map_err(|error| fail(&error))?;
+    }
+    file.reserve(7200);
+    encoder.flush_to_vec::<FlushNoGap>(&mut file).map_err(|error| fail(&error))?;
+    // The first frame was kept free for this. It tells players how much silence MP3 adds at both
+    // ends, so they skip it, and the sound starts exactly where it should.
+    let mut tag = Vec::with_capacity(encoder.lame_tag_size());
+    if encoder.lame_tag_encode_to_vec(&mut tag).is_some() && tag.len() <= file.len() {
+        file[..tag.len()].copy_from_slice(&tag);
+    }
+    Ok(file)
 }
 
 /// The finished mix, in the pieces that the encoder wants.
@@ -309,6 +386,24 @@ mod tests {
         let (mixed, problems) = mix(&room.0, &[clip("b.wav", 0.0, 1.0), clip("../x.wav", 0.0, 1.0), clip("a.wav", 0.0, 1.0)], 1.0);
         assert!(peak(&mixed, 0.1, 0.9) > 0.4);
         assert!(problems.iter().any(|problem| problem.contains("../x.wav")), "{problems:?}");
+    }
+
+    #[test]
+    fn every_kind_of_sound_file_sounds_the_same() {
+        let room = Room::new("save");
+        room.put("a.wav", tone(2.0, 440.0, 0.5));
+        let (mixed, _) = mix(&room.0, &[clip("a.wav", 0.5, 1.5)], 2.0);
+        for format in [Format::Wav, Format::Mp3, Format::M4a, Format::Flac] {
+            let path = room.0.join(format!("b.{}", format.extension()));
+            save(&mixed, &path, format).unwrap();
+            let again = decode(&path, 0.0, f64::MAX, 1.0).unwrap();
+            let length = again.len() as f64 / 2.0 / RATE as f64;
+            assert!((length - 2.0).abs() < 0.1, "{format:?}: {length}");
+            assert!(peak(&again, 0.05, 0.4) < 0.01, "{format:?} starts with silence");
+            assert!((peak(&again, 0.8, 1.8) - 0.5).abs() < 0.03, "{format:?}: {}", peak(&again, 0.8, 1.8));
+            assert!((pitch(&again, 0.8, 1.8) - 440.0).abs() < 3.0, "{format:?}");
+        }
+        assert_eq!(fs::read_dir(&room.0).unwrap().count(), 5, "nothing is left behind");
     }
 
     #[test]

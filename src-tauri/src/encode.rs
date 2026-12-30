@@ -37,6 +37,14 @@ pub enum Format {
     Prores,
     /// The same, with a see-through background.
     ProresAlpha,
+    /// Moving pictures without sound, for web pages and messages.
+    Gif,
+    Apng,
+    /// Only the sound.
+    Wav,
+    Mp3,
+    M4a,
+    Flac,
 }
 
 impl Format {
@@ -44,11 +52,26 @@ impl Format {
         match self {
             Self::H264 | Self::Hevc => "mp4",
             Self::Prores | Self::ProresAlpha => "mov",
+            Self::Gif => "gif",
+            // Apps that don't know about the movement still open it as a picture.
+            Self::Apng => "png",
+            Self::Wav => "wav",
+            Self::Mp3 => "mp3",
+            Self::M4a => "m4a",
+            Self::Flac => "flac",
         }
     }
 
     pub fn is_clear(self) -> bool {
         self == Self::ProresAlpha
+    }
+
+    pub fn is_animation(self) -> bool {
+        matches!(self, Self::Gif | Self::Apng)
+    }
+
+    pub fn is_sound(self) -> bool {
+        matches!(self, Self::Wav | Self::Mp3 | Self::M4a | Self::Flac)
     }
 }
 
@@ -99,6 +122,18 @@ impl Rate {
 
     pub fn fps(self) -> f64 {
         f64::from(self.ticks) / self.frame as f64
+    }
+
+    /// How long a frame is, as a fraction of a second with small numbers.
+    pub fn frame_length(self) -> (u16, u16) {
+        let (mut a, mut b) = (self.frame, i64::from(self.ticks));
+        while b != 0 {
+            (a, b) = (b, a % b);
+        }
+        match (u16::try_from(self.frame / a), u16::try_from(i64::from(self.ticks) / a)) {
+            (Ok(count), Ok(per)) => (count, per),
+            _ => ((10_000.0 / self.fps()).round() as u16, 10_000),
+        }
     }
 
     /// When a frame starts, in seconds.
@@ -292,6 +327,7 @@ fn video_settings(width: usize, height: usize, rate: Rate, format: Format) -> Re
             Format::Hevc => AVVideoCodecTypeHEVC,
             Format::Prores => AVVideoCodecTypeAppleProRes422HQ,
             Format::ProresAlpha => AVVideoCodecTypeAppleProRes4444,
+            _ => unreachable!("only videos come here"),
         };
         let colours = settings(&[
             (text(AVVideoColorPrimariesKey), own(AVVideoColorPrimaries_ITU_R_709_2)),

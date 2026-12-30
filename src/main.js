@@ -4,7 +4,8 @@
 import * as editor from './editor.js';
 import { goHome, openAnything, pickProject } from './home.js';
 import { bringIn, render as renderLibrary } from './library.js';
-import { nameOf, onFiles, project } from './project.js';
+import * as preview from './preview.js';
+import { isVideo, nameOf, onFiles, project } from './project.js';
 import { askRender, onReady } from './rendering.js';
 import * as reviewer from './reviewer.js';
 import './script.js';
@@ -27,14 +28,18 @@ register('edit', {
     if (editor.state.path) editor.render();
     else await editor.open(project.main).catch(toast);
   },
-  leave: () => editor.leave(),
-  key: (key) => editor.key(key),
+  async leave() {
+    await preview.leaveFull();
+    await editor.leave();
+  },
+  key: (key) => preview.key(key) ?? editor.key(key),
   undo: (again) => (stage.isWriting() ? editor.page.call('undo', again).catch(() => {}) : again ? editor.redo() : editor.undo()),
 });
 
 onFiles((changed) => void editor.filesChanged(changed));
 
 onReady(({ path, file }) => {
+  if (!isVideo(file)) return toast(`${nameOf(file)} is ready.`, () => invoke('reveal_file', { path: file }).catch(toast), 'Show in Finder');
   // In Review the newest render opens by itself.
   if (viewNow() !== 'review') toast(`${nameOf(file)} is ready.`, () => reviewer.openVideo(path), 'Review it');
 });

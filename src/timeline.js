@@ -220,7 +220,7 @@ function layerRow(held, selected, holds) {
   const lane = make('div', { className: 'lane' });
   lane.append(part ? partBar(layer) : bar(held));
   const row = make('div', { className: `row${selected ? ' selected' : ''}${holds ? ' holds' : ''}${hidden ? ' off' : ''}${part ? ' part' : ''}` }, title, lane);
-  row.dataset.index = index;
+  Object.assign(row.dataset, { index, kind });
   row.addEventListener('contextmenu', (event) => {
     event.preventDefault();
     if (!state.selected.includes(index)) editor.select([index]);

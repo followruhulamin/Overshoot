@@ -2,6 +2,22 @@
 
 What was worked on, and what comes next. The newest day is on top.
 
+## 30 December 2026
+
+### Done
+
+- **The voice over can be heard.** In a heavy scene the preview jumped in every sound again and again, and a jump is silent. Sounds are now decoded beforehand and planned ahead with Web Audio (`runtime/sound.js`), so a slow picture can't disturb them.
+- **Below the preview:** zoom, resolution (full, half, third, quarter) and full screen (`F`).
+- **The sides** next to the preview can be pulled wider or narrower. A double-click brings back the usual width.
+- **Colours in the timeline**, one for every kind of layer.
+- **Render has two tabs.** Video also makes GIF and APNG, with loop, transparent background and frame rate. Audio only makes WAV, MP3, M4A and FLAC. The commands for agents can do all of it too.
+
+- Released as v0.3.0.
+
+### Next
+
+- Try full screen by hand: the test window stays at the edge of the screen, so only the layout and the keys were tested.
+
 ## 28 December 2026
 
 Overshoot was an app to review finished videos. Now it is also the place where they are made: a project is a folder with HTML in it, as in HyperFrames, that you change by hand and an AI can change too.

@@ -1,7 +1,8 @@
 //! Turns a composition into a video file in the `render` folder of the project.
 
+use crate::animate::{Animation, Look, FASTEST_GIF};
 use crate::capture::Camera;
-use crate::encode::{Encoder, Format, Picture, Rate};
+use crate::encode::{Encoder, Format, Rate};
 use crate::footage::Projector;
 use crate::project::{place, relative, Workspace, SETTINGS};
 use crate::sound::{self, Track};
@@ -67,6 +68,13 @@ pub struct Order {
     pub to: Option<f64>,
     /// What the file is called. Otherwise it gets the name of the composition.
     pub name: Option<String>,
+    /// For a GIF or an APNG: plays only once, keeps a clear background, and has fewer frames.
+    #[serde(default)]
+    pub once: bool,
+    #[serde(default)]
+    pub clear: bool,
+    #[serde(default)]
+    pub fps: Option<f64>,
 }
 
 #[derive(Serialize, Debug)]
@@ -74,6 +82,7 @@ pub struct Rendered {
     pub path: PathBuf,
     /// The same, as a path in the project.
     pub file: String,
+    /// These three are 0 when it is only sound.
     pub frames: usize,
     pub width: usize,
     pub height: usize,
@@ -118,9 +127,12 @@ pub fn run(app: &AppHandle, order: &Order, mut progress: impl FnMut(usize, usize
     let _awake = Awake::new("Overshoot is rendering a video.");
     let start = Instant::now();
 
-    let camera = Camera::open(app, &order.comp, order.scale, order.format.is_clear())?;
+    let format = order.format;
+    let clear = format.is_clear() || (format.is_animation() && order.clear);
+    let camera = Camera::open(app, &order.comp, if format.is_sound() { 0.1 } else { order.scale }, clear)?;
     let page = &camera.page;
-    let rate = Rate::of(page.fps);
+    let fewer = order.fps.filter(|fps| format.is_animation() && *fps >= 1.0).unwrap_or(page.fps);
+    let rate = Rate::of(fewer.min(page.fps).min(if format == Format::Gif { FASTEST_GIF } else { f64::MAX }));
     let frame = |time: f64| (time * rate.fps()).round().max(0.0) as usize;
     let end = frame(page.duration).max(1);
     let first = order.from.map_or(0, frame).min(end - 1);
@@ -128,23 +140,45 @@ pub fn run(app: &AppHandle, order: &Order, mut progress: impl FnMut(usize, usize
     let total = last - first;
 
     let mut unheard = Vec::new();
-    let track = if page.sounds.is_empty() {
+    if format.is_sound() && page.sounds.is_empty() {
+        return Err(format!("There is no sound in {}.", order.comp));
+    }
+    let samples = if page.sounds.is_empty() || format.is_animation() {
         None
     } else {
         let (mut samples, missing) = sound::mix(&root, &page.sounds, rate.at(last));
         unheard = missing;
         samples.drain(..((rate.at(first) * sound::RATE as f64).round() as usize * 2).min(samples.len()));
-        Some(Track::new(samples)?)
+        Some(samples)
     };
 
     let folder = root.join(FOLDER);
     fs::create_dir_all(&folder).map_err(|error| crate::explain(&error))?;
-    let target = next_version(&folder, &base_name(&root, order), order.format.extension());
+    let target = next_version(&folder, &base_name(&root, order), format.extension());
     // Hidden until it is finished, so nobody opens half a video.
     let half = folder.join(format!(".{}", target.file_name().unwrap_or_default().to_string_lossy()));
     let _ = fs::remove_file(&half);
-    let encoder = Encoder::new(&half, (camera.width, camera.height), rate, order.format, track)?;
-    let made = shoot(&camera, encoder, rate, first, total, &room.stop, &mut progress);
+    let size = (camera.width, camera.height);
+    let made = if format.is_sound() {
+        sound::save(&samples.unwrap_or_default(), &half, format).and_then(|()| if room.stop.load(Ordering::SeqCst) { Err(STOPPED.into()) } else { Ok(()) })
+    } else if format.is_animation() {
+        Animation::new(&half, format, Look { size, rate, total, again: !order.once, clear }).and_then(|file| {
+            let mut file = Some(file);
+            shoot(total, &room.stop, &mut progress, |at| camera.still(rate.at(first + at)), move |at, picture| {
+                file.as_mut().map_or(Ok(()), |file| file.add(picture))?;
+                if at + 1 == total { file.take().map_or(Ok(()), Animation::finish) } else { Ok(()) }
+            })
+        })
+    } else {
+        samples.map(Track::new).transpose().and_then(|track| Encoder::new(&half, size, rate, format, track)).and_then(|mut encoder| {
+            let paper = encoder.paper();
+            let take = |at| paper.sheet().and_then(|picture| camera.take(rate.at(first + at), &picture).map(|()| picture));
+            shoot(total, &room.stop, &mut progress, take, move |at, picture| {
+                encoder.add(at, &picture)?;
+                if at + 1 == total { encoder.finish(total) } else { Ok(()) }
+            })
+        })
+    };
     app.state::<Projector>().clear();
     if let Err(problem) = made {
         let _ = fs::remove_file(&half);
@@ -154,36 +188,37 @@ pub fn run(app: &AppHandle, order: &Order, mut progress: impl FnMut(usize, usize
     Ok(Rendered {
         file: relative(&root, &target),
         path: target,
-        frames: total,
-        width: camera.width,
-        height: camera.height,
+        frames: if format.is_sound() { 0 } else { total },
+        width: if format.is_sound() { 0 } else { camera.width },
+        height: if format.is_sound() { 0 } else { camera.height },
         duration: rate.at(total),
         took: start.elapsed().as_secs_f64(),
         problems: [camera.problems(), unheard].concat(),
     })
 }
 
-/// One thread takes the pictures while another one packs them into the file.
-fn shoot(camera: &Camera, mut encoder: Encoder, rate: Rate, first: usize, total: usize, stop: &AtomicBool, progress: &mut impl FnMut(usize, usize)) -> Result<(), String> {
-    let paper = encoder.paper();
-    let (send, receive) = sync_channel::<Picture>(3);
+const STOPPED: &str = "The render was stopped.";
+
+/// One thread takes the pictures while another one packs them into the file. `add` hears which
+/// picture it gets, and finishes the file after the last.
+fn shoot<T: Send>(total: usize, stop: &AtomicBool, progress: &mut impl FnMut(usize, usize), take: impl Fn(usize) -> Result<T, String>, mut add: impl FnMut(usize, T) -> Result<(), String> + Send) -> Result<(), String> {
+    let (send, receive) = sync_channel::<T>(3);
     thread::scope(|scope| {
         let packing = scope.spawn(move || {
             for (at, picture) in receive.iter().enumerate() {
-                encoder.add(at, &picture)?;
+                add(at, picture)?;
                 if at + 1 == total {
-                    return encoder.finish(total);
+                    return Ok(());
                 }
             }
-            Err("The render was stopped.".to_owned())
+            Err(STOPPED.to_owned())
         });
         let mut problem = None;
         for at in 0..total {
             if stop.load(Ordering::SeqCst) {
                 break;
             }
-            let picture = paper.sheet().and_then(|picture| camera.take(rate.at(first + at), &picture).map(|()| picture));
-            match picture.map(|picture| send.send(picture)) {
+            match take(at).map(|picture| send.send(picture)) {
                 Ok(Ok(())) => progress(at + 1, total),
                 Ok(Err(_)) => break, // the other thread knows what went wrong
                 Err(text) => {
@@ -318,7 +353,7 @@ mod tests {
     fn names_come_from_the_project_or_the_composition() {
         let room = Room::new("names-render");
         room.put(SETTINGS, r#"{ "name": "Spring / Launch" }"#);
-        let order = |comp: &str, name: Option<&str>| Order { comp: comp.into(), format: Format::H264, scale: 1.0, from: None, to: None, name: name.map(Into::into) };
+        let order = |comp: &str, name: Option<&str>| Order { comp: comp.into(), format: Format::H264, scale: 1.0, from: None, to: None, name: name.map(Into::into), once: false, clear: false, fps: None };
         assert_eq!(base_name(&room.0, &order("index.html", None)), "Spring - Launch");
         assert_eq!(base_name(&room.0, &order("compositions/intro.html", None)), "intro");
         assert_eq!(base_name(&room.0, &order("index.html", Some("../../teaser"))), "-..-teaser");

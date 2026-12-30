@@ -29,6 +29,7 @@ After a change to `runtime/`, `capture.rs`, `footage.rs` or `encode.rs`, render 
 - three.js draws with WebGL. The WebGPU renderer is not included.
 - H.264 stops at 4096 × 2304. Use HEVC or ProRes for more.
 - The screen has to stay on during a render.
+- A sound with a changed speed, one longer than 5 minutes, or one that can't be decoded plays as an ordinary element in the preview. In a heavy scene it can start a little late. The render is exact.
 - A volume above 1 is only louder in the finished video, not on the stage.
 - Several layers can be moved together, but not sized together.
 - What scripts move (GSAP, for example) can be seen and rendered, but not changed by hand. Neither can such layers be put in a precomp by the app.

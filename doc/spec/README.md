@@ -45,7 +45,7 @@ Overshoot is a Mac app for motion design and video editing by hand, next to an A
 - **A frame depends on its time and on nothing else.** Frames can be drawn in any order, so a render looks like the preview.
 - **Nobody's work is lost.** An older render is never replaced, sorting can be put back, deleting goes to the Bin, and an edit never overwrites a file that someone else changed in the meantime.
 - **Only what was changed changes.** An edit replaces the few characters it is about. The rest of the file, its spaces and its comments stay as they are.
-- **Colours mean something.** The window is neutral grey, so the colours of the video can be judged. Pink is a mark of a comment, soft blue is what is selected, yellow is a guide line.
+- **Colours mean something.** The window is neutral grey, so the colours of the video can be judged. Pink is a mark of a comment, soft blue is what is selected, yellow is a guide line. In the timeline every kind of layer has a muted colour of its own.
 - **It speaks plainly.** Messages say what happened and what to do next, in short words.
 
 Overshoot is made by Ruhul Amin, [www.ruhulamin.net](https://www.ruhulamin.net). The app says so under *Overshoot › About Overshoot*.

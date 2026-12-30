@@ -32,6 +32,14 @@ Compositions, three.js scenes, Blender files, 3D models, images, video, sound an
 - Scrolling moves the view, pinching zooms.
 - What a script in the page moves can't be changed by hand, and the app says so.
 
+Below the picture:
+
+- **Zoom** of the view.
+- **Resolution** of the preview: full, half, third or quarter. 3D scenes and Blender frames are then drawn with fewer pixels, so heavy ones play more smoothly. Text and shapes stay sharp, and renders are never affected.
+- **Full screen** (`F`): only the picture. A click or `Space` plays, `←` `→` go one frame, `Esc` or `F` leaves. The button and the mouse hide when nothing moves.
+
+The edges between the picture and the sides can be pulled to make a side wider or narrower. A double-click brings back the usual width.
+
 ### Settings (right)
 
 Only what fits the selected layer: place, size, turn, opacity and blend mode; the font with a search, weight, size, line and letter spacing, colour, what is behind it and shadow; fill, line and corners of shapes; speed, volume and fades; settings of precomps and three.js scenes; Blender frames; time; motion; keyframes. The diamond next to a value makes a keyframe. Numbers can be dragged, and arrow keys change them.
@@ -42,6 +50,7 @@ With nothing selected it shows the composition: size, background, length and fra
 
 - The layer in front is on top, sound is at the bottom. Rows can be dragged to another order.
 - Drag a bar to move it, and its ends to trim. Edges snap to each other and to the playhead.
+- Every kind of layer has its own colour: text, shape, image, video, sound, precomp, three.js, Blender. Groups are grey.
 - Video shows its frames, sound its waves. The slopes at the ends of a bar are its motions.
 - The arrow of a row opens the parts of a group and the keyframes. Keyframes can be dragged, and their menu sets the ease.
 - *Split*, *Precomp*, play again and again, zoom, and a field to type a time in.
@@ -74,6 +83,7 @@ A yellow number above the picture lists what is wrong with a composition: missin
 | `Esc` | One step out: tool, keyframe, group, precomp |
 | `S` | Split |
 | `[` `]` | Start or end at the playhead. With `⌥` it trims there |
+| `F` | Preview over the whole screen |
 | `U` | Keyframes of the selected layer |
 | `B` `N` | Start and end of the part to play and render |
 | `⌫` | Delete |

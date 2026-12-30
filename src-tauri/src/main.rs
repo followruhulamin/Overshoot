@@ -4,6 +4,7 @@
 //! Everything you see is drawn by the window in `../src`. This side opens projects and videos,
 //! makes the renders, handles updates, and is the only part that touches files.
 
+mod animate;
 mod blender;
 mod capture;
 mod cli;

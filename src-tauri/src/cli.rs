@@ -24,6 +24,9 @@ Overshoot, for AI agents. Run these from anywhere, paths count from the project 
 
   .overshoot/cli render [composition]              make a video in render/ and print its path
         --format h264|hevc|prores|prores-alpha     (h264; prores-alpha keeps the background clear)
+        --format gif|apng                          moving pictures without sound, that play again and again
+             --once --clear --fps 15               play one time, keep the background clear, fewer frames
+        --format wav|mp3|m4a|flac                  only the sound
         --scale 2                                  size compared to the composition (1)
         --from 1.5 --to 4                          only this part, in seconds
         --name teaser                              file name, without a version or an ending
@@ -44,7 +47,7 @@ enum Task {
     Help,
     Look { comp: Option<String>, times: Vec<f64>, sheet: bool, size: usize },
     Check { comps: Vec<String> },
-    Render { comp: Option<String>, format: Format, scale: f64, from: Option<f64>, to: Option<f64>, name: Option<String> },
+    Render { comp: Option<String>, format: Format, scale: f64, from: Option<f64>, to: Option<f64>, name: Option<String>, once: bool, clear: bool, fps: Option<f64> },
     Blender { file: String },
 }
 
@@ -55,7 +58,7 @@ pub fn asked(args: impl IntoIterator<Item = String>) -> Option<Result<Job, Strin
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         match arg.strip_prefix("--") {
-            Some("sheet") => options.push(("sheet".to_owned(), String::new())),
+            Some(flag @ ("sheet" | "once" | "clear")) => options.push((flag.to_owned(), String::new())),
             Some("help") => words.insert(0, "help".to_owned()),
             Some(name) => match name.split_once('=') {
                 Some((name, value)) => options.push((name.to_owned(), value.to_owned())),
@@ -76,7 +79,7 @@ pub fn asked(args: impl IntoIterator<Item = String>) -> Option<Result<Job, Strin
 fn read(root: &Path, words: Vec<String>, options: &[(String, String)]) -> Result<Task, String> {
     let known: &[&str] = match words.first().map(String::as_str) {
         Some("look") => &["sheet", "size"],
-        Some("render") => &["format", "scale", "from", "to", "name"],
+        Some("render") => &["format", "scale", "from", "to", "name", "once", "clear", "fps"],
         _ => &[],
     };
     if let Some((name, _)) = options.iter().find(|(name, _)| !known.contains(&name.as_str())) {
@@ -111,8 +114,8 @@ fn read(root: &Path, words: Vec<String>, options: &[(String, String)]) -> Result
         Some("check") => Ok(Task::Check { comps: rest.map(inside).collect() }),
         Some("render") => {
             let format = option("format").unwrap_or_else(|| "h264".into());
-            let format = serde_json::from_value(Value::String(format.clone())).map_err(|_| format!("There is no format “{format}”. Use h264, hevc, prores or prores-alpha."))?;
-            Ok(Task::Render { comp: rest.next().map(inside), format, scale: number("scale")?.unwrap_or(1.0), from: number("from")?, to: number("to")?, name: option("name") })
+            let format = serde_json::from_value(Value::String(format.clone())).map_err(|_| format!("There is no format “{format}”. Use h264, hevc, prores, prores-alpha, gif, apng, wav, mp3, m4a or flac."))?;
+            Ok(Task::Render { comp: rest.next().map(inside), format, scale: number("scale")?.unwrap_or(1.0), from: number("from")?, to: number("to")?, name: option("name"), once: option("once").is_some(), clear: option("clear").is_some(), fps: number("fps")? })
         }
         Some("blender") => Ok(Task::Blender { file: rest.next().map(inside).ok_or("Name the .blend file.")? }),
         Some(other) => Err(format!("There is no command “{other}”.\n\n{HELP}")),
@@ -143,14 +146,15 @@ fn work(app: &AppHandle, Job { root, task }: Job) -> Result<bool, String> {
         Task::Help => println!("{HELP}"),
         Task::Look { comp, times, sheet, size } => look(app, &root, &main(comp)?, times, sheet, size)?,
         Task::Check { comps } => return check(app, &root, comps),
-        Task::Render { comp, format, scale, from, to, name } => {
-            let order = Order { comp: main(comp)?, format, scale, from, to, name };
+        Task::Render { comp, format, scale, from, to, name, once, clear, fps } => {
+            let order = Order { comp: main(comp)?, format, scale, from, to, name, once, clear, fps };
             let done = render::run(app, &order, progress("frame"))?;
             clear_line();
             for problem in &done.problems {
                 eprintln!("problem: {problem}");
             }
-            eprintln!("{} × {}, {} frames, {:.2} seconds long, made in {:.1} seconds", done.width, done.height, done.frames, done.duration, done.took);
+            let picture = if done.frames > 0 { format!("{} × {}, {} frames, ", done.width, done.height, done.frames) } else { String::new() };
+            eprintln!("{picture}{:.2} seconds long, made in {:.1} seconds", done.duration, done.took);
             println!("{}", done.path.display());
         }
         Task::Blender { file } => {
@@ -342,10 +346,14 @@ mod tests {
         assert_eq!(task(&room, &format!("check {}/compositions/a.html", room.0.display())).unwrap(), Task::Check { comps: vec!["compositions/a.html".into()] });
         assert_eq!(
             task(&room, "render index.html --format prores-alpha --scale 2 --to 4").unwrap(),
-            Task::Render { comp: Some("index.html".into()), format: Format::ProresAlpha, scale: 2.0, from: None, to: Some(4.0), name: None }
+            Task::Render { comp: Some("index.html".into()), format: Format::ProresAlpha, scale: 2.0, from: None, to: Some(4.0), name: None, once: false, clear: false, fps: None }
+        );
+        assert_eq!(
+            task(&room, "render --format gif --once --clear --fps 15").unwrap(),
+            Task::Render { comp: None, format: Format::Gif, scale: 1.0, from: None, to: None, name: None, once: true, clear: true, fps: Some(15.0) }
         );
         assert_eq!(task(&room, "blender blender/a.blend").unwrap(), Task::Blender { file: "blender/a.blend".into() });
-        for wrong in ["paint", "render --format gif", "render --scale big", "look --colour red", "look a.html b.html", "blender"] {
+        for wrong in ["paint", "render --format bmp", "render --scale big", "look --colour red", "look a.html b.html", "blender"] {
             assert!(task(&room, wrong).is_err(), "{wrong}");
         }
     }

@@ -5,6 +5,7 @@
 // every layer from scratch, and frames can be drawn in any order.
 
 import { forPiece, readAnimate, readPreset, stylesAt } from '../motion.js';
+import * as sound from './sound.js';
 
 const MEDIA = 'video, audio';
 const SPECIAL = '[data-start], [data-hidden], [data-composition-src], [data-three], [data-blender], video, audio';
@@ -29,7 +30,7 @@ const host = frame?.closest('[data-composition-src]') ?? null;
 const around = host?.ownerDocument.defaultView.__overshoot ?? null;
 /** In a render every picture is exact. On the stage, sound and video may run on by themselves. */
 const exact = around?.exact ?? query.has('render');
-const scale = around?.scale ?? number(query.get('render')) ?? 1;
+const scale = around?.scale ?? number(query.get('render')) ?? number(query.get('quality')) ?? 1;
 
 let root = document.body;
 let [width, height, fps, duration] = [1920, 1080, 30, 5];
@@ -141,6 +142,11 @@ async function preview(video) {
 }
 
 async function media(element) {
+  await load(element);
+  if (!exact && element instanceof HTMLAudioElement) void sound.decode(element);
+}
+
+async function load(element) {
   element.preload = 'auto';
   element.controls = false;
   if (!exact && element instanceof HTMLVideoElement) await preview(element);
@@ -230,8 +236,11 @@ async function blenderFrames(element) {
     if (exact) return problem(`${path} has no rendered frames yet.`);
     return blank(canvas, `${path.split('/').at(-1)}: render its frames to see them here`);
   }
-  [canvas.width, canvas.height] = [list.width, list.height];
-  reels.set(element, { ...list, folder, canvas, kept: new Map(), shown: null });
+  // Less than sharp only when the preview asks for it. A larger render has nothing to gain here.
+  const size = Math.min(scale, 1);
+  const [w, h] = exact ? [list.width, list.height] : [list.width, list.height].map((side) => Math.max(Math.round(side * size), 1));
+  [canvas.width, canvas.height] = [w, h];
+  reels.set(element, { ...list, width: w, height: h, small: w < list.width, folder, canvas, kept: new Map(), shown: null });
 }
 
 /** A quiet placeholder, only ever seen in the editor. */
@@ -249,7 +258,7 @@ function blank(canvas, text) {
 function frameOf(reel, index) {
   if (!reel.kept.has(index)) {
     const file = `${reel.folder}${String(reel.first + index).padStart(4, '0')}.${reel.type}`;
-    reel.kept.set(index, fetch(file).then((answer) => answer.blob()).then(createImageBitmap).catch(() => null));
+    reel.kept.set(index, fetch(file).then((answer) => answer.blob()).then((blob) => (reel.small ? createImageBitmap(blob, { resizeWidth: reel.width, resizeHeight: reel.height, resizeQuality: 'medium' }) : createImageBitmap(blob))).catch(() => null));
   } else {
     // Back to the end of the line, so the ones that nobody needs go first.
     const known = reel.kept.get(index);
@@ -330,6 +339,7 @@ function build() {
     rate: rateOf(element),
     footage: exact && element instanceof HTMLVideoElement && inProject(element) ? (footage.get(element) ?? new Footage(element)) : null,
   }));
+  sound.keepOnly(new Set(clips.map(({ element }) => element)));
   moving = [...root.querySelectorAll('[data-in], [data-out], [data-animate]')].flatMap(movers);
   known = new Set([...known].filter((animation) => animation.effect?.target?.isConnected));
 }
@@ -552,17 +562,43 @@ class Footage {
   }
 }
 
-/** How loud a clip is at a moment, from 0 to 1 and more. */
+/** How loud a clip is apart from its fades, from 0 to 1 and more. */
+const levelOf = (element) => Math.max((number(element.getAttribute('data-volume')) ?? 1) * loudness(), 0);
+
+/** How loud a clip is at a moment. */
 function volumeAt({ element, start, end }) {
-  const level = number(element.getAttribute('data-volume')) ?? 1;
   const [rise, fall] = [number(element.getAttribute('data-fade-in')) ?? 0, number(element.getAttribute('data-fade-out')) ?? 0];
   const up = rise > 0 ? Math.min((now - start) / rise, 1) : 1;
   const down = fall > 0 ? Math.min((end - now) / fall, 1) : 1;
-  return Math.max(level * Math.max(up, 0) * Math.max(down, 0) * loudness(), 0);
+  return levelOf(element) * Math.max(up, 0) * Math.max(down, 0);
 }
 
 /** A precomp with a volume of its own turns down everything in it. */
 const loudness = () => (host ? (number(host.getAttribute('data-volume')) ?? 1) * around.loudness() : 1);
+
+/** The last jump of everything that plays: when it was, to what time, and how much it aims ahead. */
+const jumps = new WeakMap();
+
+/**
+ * Lets sound or video run on by itself, close to `time`. A jump is silent and takes a moment, in
+ * which the time goes on. So there is never one during another, they are rare, and each aims ahead
+ * by what the one before it was late.
+ */
+function keepUp(element, time) {
+  const late = time - element.currentTime;
+  if (element.paused) {
+    if (Math.abs(late) > 0.05) element.currentTime = time;
+    jumps.set(element, { at: performance.now(), time, ahead: jumps.get(element)?.ahead ?? 0 });
+    element.play().catch(() => {});
+    return;
+  }
+  const last = jumps.get(element) ?? { at: -Infinity, time, ahead: 0 };
+  const again = time < last.time - 0.001; // the video started over
+  if (element.seeking || Math.abs(late) <= 0.15 || (!again && performance.now() - last.at < 1000)) return;
+  const ahead = again || Math.abs(late) > 1 ? last.ahead : Math.min(Math.max(last.ahead + late, 0), 0.5);
+  jumps.set(element, { at: performance.now(), time, ahead });
+  element.currentTime = time + ahead * element.playbackRate;
+}
 
 function playMedia(clip, visible) {
   const { element, start, from, rate } = clip;
@@ -572,15 +608,27 @@ function playMedia(clip, visible) {
   if (clip.footage) return clip.footage.show(time + (rate / fps) * 0.5, visible);
   if (exact && element instanceof HTMLAudioElement) return null;
 
+  if (element instanceof HTMLAudioElement && sound.canPlay(clip)) {
+    if (!element.paused) element.pause();
+    const soon = !clip.hidden && now < start && sound.isNear(clip, now) && !element.parentElement.closest('[data-os-off]');
+    if (playing && (visible || soon)) sound.play(clip, now, Math.min(levelOf(element), 1));
+    else sound.silence(element);
+    return null;
+  }
   if (playing && visible && !ended) {
     element.volume = Math.min(volumeAt(clip), 1);
-    element.playbackRate = rate;
-    if (Math.abs(element.currentTime - time) > (element.paused ? 0.02 : 0.15)) element.currentTime = Math.max(time, 0);
-    if (element.paused) element.play().catch(() => {});
+    if (element.playbackRate !== rate) element.playbackRate = rate;
+    keepUp(element, Math.max(time, 0));
     return null;
   }
   if (!element.paused) element.pause();
-  if (element instanceof HTMLAudioElement || !visible) return null;
+  if (element instanceof HTMLAudioElement) {
+    // It waits at the right place, because going there takes too long once it has to be heard.
+    const soon = visible && !ended ? time : now < start && start - now < 2 ? from : null;
+    if (soon !== null && !element.seeking && Math.abs(element.currentTime - soon) > 0.02) element.currentTime = Math.max(soon, 0);
+    return null;
+  }
+  if (!visible) return null;
   // The middle of a frame can't be mistaken for the one before it.
   const target = Math.min(Math.max(time + 0.5 / fps, 0), Math.max((element.duration || 0) - 0.001, 0));
   if (Math.abs(element.currentTime - target) < 0.002) return null;
@@ -681,11 +729,13 @@ window.__overshoot = {
   /** Shows a moment and stands still. */
   pause(time = now) {
     playing = false;
+    sound.rest();
     return seek(time);
   },
   /** Shows a moment on the way to the next. Sound and video run on until `pause`. */
   play(time) {
     playing = true;
+    sound.wake();
     return seek(time);
   },
   ready: prepare().catch((error) => problem(error?.message ?? String(error))),

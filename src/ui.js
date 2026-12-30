@@ -47,6 +47,7 @@ const ICONS = {
   'text-left': '<path d="M2.500 3.500h11v1.400h-11zm0 3.600h7v1.400h-7zm0 3.600h9.500v1.400H2.500z"/>',
   'text-center': '<path d="M2.500 3.500h11v1.400h-11zm2 3.600h7v1.400h-7zm-1.200 3.600h9.400v1.400H3.300z"/>',
   'text-right': '<path d="M2.500 3.500h11v1.400h-11zm4 3.600h7v1.400h-7zM4 10.700h9.500v1.400H4z"/>',
+  full: '<path d="M2 2h4.500v1.400H3.400v3.100H2zm7.500 0H14v4.500h-1.400V3.400H9.500zM2 9.500h1.400v3.100h3.100V14H2zm10.600 0H14V14H9.500v-1.400h3.100z"/>',
   play: '<path d="M4 2.500v11l9.500-5.500z"/>',
   pause: '<path d="M3.500 2.500h3v11h-3zm6 0h3v11h-3z"/>',
   back: '<path d="M11 3.500v9L5 8z"/><path d="M3 3.500h1.500v9H3z"/>',

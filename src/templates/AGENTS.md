@@ -31,6 +31,7 @@ You can't watch the video, but you can look at it. These work while the app is o
 .overshoot/cli look {{main}} 0.5 2 4.2    # exact frames, one picture each
 .overshoot/cli check                      # mistakes in every composition
 .overshoot/cli render                     # make the video in render/
+.overshoot/cli render --format gif         # or apng, wav, mp3 and others: see `.overshoot/cli help`
 ```
 
 They print the paths of the pictures they make. **Look after every change, and run `check` before

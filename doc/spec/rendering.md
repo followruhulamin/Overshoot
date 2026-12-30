@@ -8,8 +8,16 @@
 | HEVC | `.mp4` | The same quality in about half the size |
 | ProRes 422 HQ | `.mov` | More editing in another app |
 | ProRes 4444 | `.mov` | The same, with a clear background |
+| GIF | `.gif` | Messages and web pages. No sound, 256 colours in a frame, at most 50 fps |
+| APNG | `.png` | The same with all colours and soft edges, but larger |
+| WAV | `.wav` | Only the sound, 24 bit |
+| MP3 | `.mp3` | Only the sound, plays everywhere, 320 kbit/s |
+| M4A | `.m4a` | Only the sound, AAC at 256 kbit/s |
+| FLAC | `.flac` | Only the sound, smaller than WAV without loss |
 
-Sizes: 50%, 100% and 200% of the composition in the dialog, any scale on the command line. Colours are Rec. 709, and `#1c7ed6` in a page is `#1c7ed6` in the picture. Only the part between `B` and `N` can be rendered too.
+The dialog has two tabs, **Video** and **Audio only**. A GIF or an APNG plays again and again or once, keeps a clear background or not, and can have fewer frames per second. In a GIF a pixel is either there or not, so soft edges become hard. A background is only clear where the composition has no colour of its own.
+
+Sizes: 25%, 50%, 100% and 200% of the composition in the dialog, any scale on the command line. Colours are Rec. 709, and `#1c7ed6` in a page is `#1c7ed6` in the picture. Only the part between `B` and `N` can be rendered too.
 
 ## How a frame is made
 
@@ -22,6 +30,7 @@ So a render has whatever the page can show: 3D, blur, blending. Nobody has to al
 
 - **Footage** is decoded frame by frame by macOS, not by the player of the page, so no frame is ever a little late.
 - **Sound** is mixed apart from the picture, at 48 kHz in stereo, with volume, fades and speed. Moments that would be too loud are turned down softly.
+- **GIF and APNG** are written by the app itself (`animate.rs`), frame by frame. Only what changes is stored. The colours of a GIF stay the same for as long as they fit, so the picture is calm. MP3 comes from LAME, the other sound files from macOS.
 - **Speed** on an M4 Max, in a release build: 90 frames of 1080p with four videos in 2.4 seconds, 90 frames of 4K footage in 5.5 seconds.
 - The Mac stays awake while rendering. The screen has to stay on.
 
@@ -35,7 +44,7 @@ Every project has `.overshoot/cli`. It works with the app open or closed, and sh
 | --- | --- |
 | `look [composition] [seconds …]` | Pictures of these moments. Without moments, nine in one picture. `--sheet`, `--size` |
 | `check [composition …]` | Mistakes, one per line with file and line number. All compositions when none is named |
-| `render [composition]` | A video. `--format h264\|hevc\|prores\|prores-alpha`, `--scale`, `--from`, `--to`, `--name` |
+| `render [composition]` | A video. `--format h264\|hevc\|prores\|prores-alpha\|gif\|apng\|wav\|mp3\|m4a\|flac`, `--once`, `--clear` and `--fps` for GIF and APNG, `--scale`, `--from`, `--to`, `--name` |
 | `blender <file.blend>` | The frames of a Blender scene |
 | `help` | All of this |
 

@@ -1,4 +1,5 @@
-// Making the video: which composition, how large, in which kind of file, and how far it is.
+// Making the video, a moving picture or only the sound: which composition, how large, in which kind
+// of file, and how far it is.
 
 import * as editor from './editor.js';
 import { state } from './editor.js';
@@ -16,6 +17,22 @@ export const onReady = (listener) => (ready = listener);
 
 /** H.264 has no room for more than this. */
 const LARGEST = { h264: [4096, 2304] };
+/** Moving pictures without sound. They can play once, and can have a clear background. */
+const MOVING = ['gif', 'apng'];
+
+/** What the dialog makes: 'video' or 'audio'. */
+let tab = 'video';
+function setTab(next) {
+  tab = next;
+  form.dataset.render = tab;
+  for (const button of $('render-tabs').children) button.ariaSelected = String(button.dataset.render === tab);
+}
+for (const button of $('render-tabs').children) {
+  button.onclick = () => {
+    setTab(button.dataset.render);
+    void describe();
+  };
+}
 
 /** Sizes of the compositions, so the dialog can say how large the video gets. */
 const read = new Map();
@@ -28,14 +45,19 @@ async function about(path) {
 
 export async function askRender() {
   if (!project.path) return;
-  if (busy) return toast('One video at a time. This one is still being made.');
+  if (busy) return toast('One render at a time. This one is still being made.');
   if (document.querySelector('dialog[open]')) return;
-  const { comp, format, size, name, part } = form.elements;
+  const { comp, format, sound, size, name, part, fps, again, clear } = form.elements;
   const compositions = filesOf('composition').map(({ path }) => path).sort((a, b) => (b === project.main) - (a === project.main) || a.localeCompare(b));
   comp.replaceChildren(...compositions.map((path) => new Option(path === project.main ? `${nameOf(path)} (main)` : path.replace(/^compositions\//, ''), path)));
   comp.value = project.main;
   format.value = remembered('format', 'h264');
   size.value = remembered('size', '1');
+  sound.value = remembered('sound', 'wav');
+  fps.value = remembered('moving-fps', '');
+  again.checked = remembered('moving-again', true);
+  clear.checked = remembered('moving-clear', false);
+  setTab(remembered('render-tab', 'video'));
   name.value = '';
   part.checked = false;
   await describe();
@@ -43,7 +65,7 @@ export async function askRender() {
 }
 
 async function describe() {
-  const { comp, format, size, name, part } = form.elements;
+  const { comp, format, size, name, part, clear, fps: rate } = form.elements;
   const { width, height, fps, duration } = await about(comp.value).catch(() => ({ width: 1920, height: 1080, fps: 30, duration: 0 }));
   for (const option of size.options) option.textContent = `${Math.round(width * option.value)} × ${Math.round(height * option.value)}${option.value === '1' ? '' : `  (${Number(option.value) * 100}%)`}`;
   const range = comp.value === state.path ? state.range : null;
@@ -52,8 +74,23 @@ async function describe() {
   name.placeholder = fileName(comp.value === project.main ? project.name : nameOf(comp.value).replace(/\.html$/, ''));
   const [most, least] = LARGEST[format.value] ?? [Infinity, Infinity];
   const [w, h] = [width * size.value, height * size.value];
-  const tooLarge = Math.max(w, h) > most || Math.min(w, h) > least;
-  $('render-facts').textContent = tooLarge ? 'This is too large for H.264. Choose HEVC, or a smaller size.' : `${(to - from).toFixed(1)} seconds, ${fps} fps, ${Math.round((to - from) * fps)} frames. It goes to the render folder and opens in Review.`;
+  const video = tab === 'video';
+  const moving = video && MOVING.includes(format.value);
+  $('render-moving').hidden = !moving;
+  const usual = format.value === 'gif' ? Math.min(fps, 50) : fps;
+  rate.options[0].textContent = `${usual} fps`;
+  for (const option of rate.options) option.hidden = Number(option.value) >= fps;
+  if (rate.selectedOptions[0]?.hidden) rate.value = '';
+  const tooLarge = video && (Math.max(w, h) > most || Math.min(w, h) > least);
+  const frames = moving ? Number(rate.value) || usual : fps;
+  const seconds = `${(to - from).toFixed(1)} seconds`;
+  const facts = [
+    video ? `${seconds}, ${frames} fps, ${Math.round((to - from) * frames)} frames.` : `${seconds} of sound, with every volume and fade.`,
+    moving ? 'It has no sound, and goes to the render folder.' : video ? 'It goes to the render folder and opens in Review.' : 'It goes to the render folder.',
+    moving && clear.checked ? 'Only what the composition leaves empty is transparent, so its ground needs to have no colour.' : '',
+    moving && (to - from) * frames * w * h > 6e8 ? 'This will be a large file. A smaller size or fewer frames help most.' : '',
+  ];
+  $('render-facts').textContent = tooLarge ? 'This is too large for H.264. Choose HEVC, or a smaller size.' : facts.filter(Boolean).join(' ');
   $('render-go').disabled = tooLarge || !(to > from);
 }
 form.addEventListener('input', () => void describe());
@@ -61,12 +98,30 @@ $('render-cancel').onclick = () => dialog.close();
 
 form.onsubmit = (submit) => {
   submit.preventDefault();
-  const { comp, format, size, name, part } = form.elements;
+  const { comp, format, sound, size, name, part, fps, again, clear } = form.elements;
+  const moving = tab === 'video' && MOVING.includes(format.value);
+  remember('render-tab', tab);
   remember('format', format.value);
+  remember('sound', sound.value);
+  if (moving) {
+    remember('moving-fps', fps.value);
+    remember('moving-again', again.checked);
+    remember('moving-clear', clear.checked);
+  }
   remember('size', size.value);
   dialog.close();
   const range = part.checked && comp.value === state.path ? state.range : null;
-  void render({ comp: comp.value, format: format.value, scale: Number(size.value), from: range?.[0] ?? null, to: range?.[1] ?? null, name: fileName(name.value.trim() || name.placeholder) });
+  void render({
+    comp: comp.value,
+    format: tab === 'video' ? format.value : sound.value,
+    scale: tab === 'video' ? Number(size.value) : 1,
+    from: range?.[0] ?? null,
+    to: range?.[1] ?? null,
+    name: fileName(name.value.trim() || name.placeholder),
+    once: moving && !again.checked,
+    clear: moving && clear.checked,
+    fps: moving ? Number(fps.value) || null : null,
+  });
 };
 
 async function render(order) {

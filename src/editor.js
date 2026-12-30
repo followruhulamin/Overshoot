@@ -224,6 +224,8 @@ function show(doc, select) {
 let presenting = Promise.resolve();
 /** Resolves when the page shows the newest text. */
 export const settled = () => presenting;
+/** Loads the page again, because the way it is shown changed. */
+export const reload = () => state.comp && void present({ fresh: true });
 /** Brings the page in step, and takes over what it says about itself. */
 const present = (options) => (presenting = bringIn(options));
 

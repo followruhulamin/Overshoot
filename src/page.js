@@ -18,6 +18,9 @@ export class Page {
   /** Tells about things that happen in the page: { problems }, { written }, { typing }, { left }. */
   ontell = () => {};
 
+  /** How sharp 3D scenes and Blender frames are drawn: 1 is as sharp as the video. */
+  quality = 1;
+
   #holder;
   #shown = null; // { frame, doc, file }
   #wanted = null; // { file, doc, size }
@@ -128,7 +131,7 @@ export class Page {
     const frame = make('iframe', { className: 'coming', allow: 'autoplay', title: 'The composition' });
     frame.sandbox = 'allow-scripts allow-same-origin'; // no way to the window around it
     Object.assign(frame.style, { width: `${size.width}px`, height: `${size.height}px` });
-    frame.src = address(file, `?stage=${number}`);
+    frame.src = address(file, `?stage=${number}&quality=${this.quality}`);
     this.#coming = frame;
     const about = await new Promise((done) => {
       frame.ready = done;

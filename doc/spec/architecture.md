@@ -12,6 +12,7 @@ A [Tauri 2](https://tauri.app) app. The window is plain JavaScript modules, HTML
 | `script.js`, `markdown.js` | The Script tab |
 | `editor.js` | The open composition: its text, what is selected, playback, undo |
 | `stage.js`, `page.js` | The picture and the handles on it, and the page inside it |
+| `preview.js` | Resolution, full screen, and the width of the sides |
 | `timeline.js`, `inspector.js`, `picker.js`, `library.js` | Timeline, settings, colours and fonts, files |
 | `notes.js` | Comments in the editor |
 | `rendering.js` | The render dialog and its progress |
@@ -19,7 +20,7 @@ A [Tauri 2](https://tauri.app) app. The window is plain JavaScript modules, HTML
 | `review.js`, `camera.js`, `marks.js` | The text and pictures of a review |
 | `source.js` | Reads HTML with the place of every character, and makes small edits to it |
 | `layers.js`, `edits.js`, `motion.js`, `shapes.js`, `check.js` | What the text means: layers, changes, motion, shapes, mistakes |
-| `runtime/` | Runs inside every composition: `prelude.js` first, `runtime.js` shows a moment, `agent.js` is the hand of the editor, `render.js` is the page of a render |
+| `runtime/` | Runs inside every composition: `prelude.js` first, `runtime.js` shows a moment, `sound.js` plays the sound of the preview, `agent.js` is the hand of the editor, `render.js` is the page of a render |
 | `updater.js` | Updates |
 | `vendor/three/` | three.js |
 
@@ -32,7 +33,7 @@ A [Tauri 2](https://tauri.app) app. The window is plain JavaScript modules, HTML
 | `main.rs` | Start, menu, and the list of commands |
 | `project.rs`, `sort.rs` | Files of a project, watching them, and sorting |
 | `serve.rs`, `stream.rs` | The address `project://`, and handing out files in pieces |
-| `render.rs`, `capture.rs`, `encode.rs` | A render: order, camera, video file |
+| `render.rs`, `capture.rs`, `encode.rs`, `animate.rs` | A render: order, camera, video file, GIF and APNG |
 | `footage.rs`, `still.rs`, `frames.rs` | Exact frames, still pictures, and the frame times of a video |
 | `sound.rs`, `fonts.rs`, `media.rs` | Sound, fonts, shared parts |
 | `proxy.rs` | Copies of videos that are quick to jump around in |

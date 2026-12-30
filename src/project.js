@@ -23,7 +23,9 @@ export const nameOf = (path) => path.split('/').at(-1);
 /** Overshoot makes its videos in `render`. A HyperFrames project keeps them in `renders`. */
 export const isRender = (path) => /^renders?\//i.test(path);
 /** Every video that can be reviewed, the newest first. */
-export const renders = () => project.files.filter(({ path }) => isRender(path) && /\.(mp4|m4v|mov)$/i.test(path)).sort((a, b) => b.modified - a.modified || b.path.localeCompare(a.path, undefined, { numeric: true }));
+/** Whether Review can play it. */
+export const isVideo = (path) => /\.(mp4|m4v|mov)$/i.test(path);
+export const renders = () => project.files.filter(({ path }) => isRender(path) && isVideo(path)).sort((a, b) => b.modified - a.modified || b.path.localeCompare(a.path, undefined, { numeric: true }));
 
 export async function openProject(path) {
   const { path: root, settings, files } = await invoke('open_project', { path });

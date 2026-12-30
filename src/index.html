@@ -137,7 +137,6 @@
           </div>
           <div class="end">
             <button id="problems" hidden></button>
-            <button id="zoom" class="subtle" title="Zoom"></button>
           </div>
         </div>
         <div id="room" data-tool="select">
@@ -158,9 +157,18 @@
             </div>
           </form>
         </div>
+        <div id="cover" title="Play or pause (Space)"></div>
+        <div id="below">
+          <button id="zoom" class="subtle" title="Zoom"></button>
+          <button id="resolution" class="subtle" title="Resolution of the preview. Lower plays more smoothly. The rendered video is always sharp."><span></span><span data-icon="down" data-size="10"></span></button>
+          <span class="space"></span>
+          <button id="full" class="icon" title="Full screen (F)" aria-label="Full screen" aria-pressed="false" data-icon="full"></button>
+        </div>
       </section>
 
       <aside id="inspector" aria-label="Settings of what is selected"></aside>
+      <div id="left-edge" class="side-edge" title="Pull to change the width. Double-click for the usual one."></div>
+      <div id="right-edge" class="side-edge" title="Pull to change the width. Double-click for the usual one."></div>
 
       <section id="times" aria-label="Timeline">
         <div id="times-edge" title="Pull to make the timeline taller"></div>
@@ -328,27 +336,57 @@
 
     <dialog id="render-dialog">
       <form id="render-form">
-        <h2>Render the video</h2>
+        <h2>Render</h2>
+        <div id="render-tabs" role="tablist" aria-label="What to render">
+          <button type="button" role="tab" data-render="video">Video</button>
+          <button type="button" role="tab" data-render="audio">Audio only</button>
+        </div>
         <label class="line"><span>Composition</span><select name="comp"></select></label>
-        <label class="line">
+        <label class="line for-video">
           <span>Kind of file</span>
           <select name="format">
             <option value="h264">MP4, plays everywhere (H.264)</option>
             <option value="hevc">MP4, smaller, for newer devices (HEVC)</option>
             <option value="prores">MOV, best quality, for editing (ProRes 422 HQ)</option>
-            <option value="prores-alpha">MOV with a clear background (ProRes 4444)</option>
+            <option value="prores-alpha">MOV with a transparent background (ProRes 4444)</option>
+            <option value="gif">GIF, moving picture for messages and web pages</option>
+            <option value="apng">APNG, like a GIF with all colours (.png)</option>
+          </select>
+        </label>
+        <label class="line for-audio">
+          <span>Kind of file</span>
+          <select name="sound">
+            <option value="wav">WAV, as good as it gets (24 bit, 48 kHz)</option>
+            <option value="mp3">MP3, plays everywhere (320 kbit/s)</option>
+            <option value="m4a">M4A, small and good (AAC, 256 kbit/s)</option>
+            <option value="flac">FLAC, smaller than WAV without loss</option>
           </select>
         </label>
         <div class="pair">
-          <label class="line">
+          <label class="line for-video">
             <span>Size</span>
             <select name="size">
+              <option value="0.25"></option>
               <option value="0.5"></option>
               <option value="1"></option>
               <option value="2"></option>
             </select>
           </label>
           <label class="line"><span>Name</span><input name="name" maxlength="80" spellcheck="false" autocomplete="off" /></label>
+        </div>
+        <div id="render-moving">
+          <label class="line">
+            <span>Frame rate</span>
+            <select name="fps">
+              <option value=""></option>
+              <option value="25">25 fps</option>
+              <option value="20">20 fps</option>
+              <option value="15">15 fps</option>
+              <option value="10">10 fps</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" name="again" /><span>Loop</span></label>
+          <label class="check"><input type="checkbox" name="clear" /><span>Transparent background</span></label>
         </div>
         <label id="render-part" class="check" hidden><input type="checkbox" name="part" /><span>Only the part that is marked in the timeline</span></label>
         <p id="render-facts"></p>
@@ -364,7 +402,7 @@
       <h2>Overshoot</h2>
       <p id="about-version"></p>
       <p class="maker">Made by <strong>Ruhul Amin</strong><button id="about-site" type="button">www.ruhulamin.net</button></p>
-      <p class="thanks">With three.js (MIT), the Draco decoder (Apache 2.0) and Tauri (MIT).</p>
+      <p class="thanks">With three.js (MIT), the Draco decoder (Apache 2.0), Tauri (MIT) and LAME (LGPL).</p>
       <div class="row"><button id="about-close" class="main" autofocus>Close</button></div>
     </dialog>
 

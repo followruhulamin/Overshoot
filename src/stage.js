@@ -53,8 +53,16 @@ export function fit() {
   if (!state.comp || !room.clientWidth) return;
   const { clientWidth: w, clientHeight: h } = room;
   const { width, height } = state.comp;
-  const scale = clamp(Math.min((w - AIR * 2) / width, (h - AIR * 2) / height), 0.02, 4);
+  const air = document.body.classList.contains('full') ? 0 : AIR;
+  const scale = clamp(Math.min((w - air * 2) / width, (h - air * 2) / height), 0.02, 4);
   Object.assign(view, { scale, x: (w - width * scale) / 2, y: (h - height * scale) / 2, fitted: true });
+  place();
+}
+
+/** Back to a view from before. */
+export function setView({ x, y, scale, fitted }) {
+  if (fitted) return fit();
+  Object.assign(view, { x, y, scale, fitted });
   place();
 }
 

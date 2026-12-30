@@ -110,7 +110,7 @@ export function frameOf(file, time, longest) {
         const head = new DataView(bytes);
         const [width, height] = [head.getUint32(0, true), head.getUint32(4, true)];
         const canvas = make('canvas', { width, height });
-        canvas.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(bytes, 16), width, height), 0, 0);
+        canvas.getContext('2d', { willReadFrequently: true }).putImageData(new ImageData(new Uint8ClampedArray(bytes, 16), width, height), 0, 0);
         return canvas;
       }),
     );

@@ -51,6 +51,7 @@ With nothing selected it shows the composition: size, background, length and fra
 - The layer in front is on top, sound is at the bottom. Rows can be dragged to another order.
 - Drag a bar to move it, and its ends to trim. Edges snap to each other and to the playhead.
 - Every kind of layer has its own colour: text, shape, image, video, sound, precomp, three.js, Blender. Groups are grey.
+- Two or more sounds have a row *Audio* above them. A click on it puts all of them in one row, or shows them again. It can also turn off or lock all of them at once.
 - Video shows its frames, sound its waves. The slopes at the ends of a bar are its motions.
 - The arrow of a row opens the parts of a group and the keyframes. Keyframes can be dragged, and their menu sets the ease.
 - *Split*, *Precomp*, play again and again, zoom, and a field to type a time in.

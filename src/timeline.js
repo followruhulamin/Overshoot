@@ -11,7 +11,7 @@ import { fileAt, frameOf, onPreview, wavesOf } from './project.js';
 import { clock } from './review.js';
 import { get } from './source.js';
 import * as stage from './stage.js';
-import { $, clamp, drag, icon, iconButton, make, menu, remember, remembered, toast } from './ui.js';
+import { $, clamp, drag, icon, iconButton, make, menu, perFrame, remember, remembered, toast } from './ui.js';
 
 const tracks = $('tracks');
 const rows = $('rows');
@@ -28,6 +28,8 @@ let zoom = 100;
 let fitted = true;
 /** Layers whose keyframes and parts show, by key, or false for a group that was closed. */
 const opened = new Map();
+/** Whether every sound has a row, or all of them share one. */
+let soundsOpen = remembered('sounds-open', true);
 /** What the hand is doing. The rows stay as they are until it lets go. */
 let busy = false;
 /** Rows are only made when they can be seen, except while a hand may take something far away. */
@@ -103,6 +105,19 @@ function showRows() {
   const holding = new Set(state.selected.map((index) => editor.layerOf(index)?.index));
   const used = new Set();
   const shown = list.slice(first, last).map((one) => {
+    if (one.sounds) {
+      used.add('sounds');
+      const holds = !one.open && one.sounds.some(({ index }) => holding.has(index));
+      const sign = `${signatureOf(one)} ${holds}`;
+      let row = made.get('sounds');
+      if (row?.sign === sign) row.one = one;
+      else {
+        row = { one, sign };
+        row.element = soundsRow(row, holds);
+        made.set('sounds', row);
+      }
+      return row;
+    }
     const { index } = one.layer;
     const key = one.track ? `${index} ${one.track.property}` : String(index);
     used.add(key);
@@ -137,6 +152,7 @@ function showRows() {
 /** Everything a row shows, apart from what is selected. */
 function signatureOf(one) {
   if (one.sign) return one.sign;
+  if (one.sounds) return (one.sign = JSON.stringify([one.open, one.sounds.map(({ index, name, start, duration, hidden, locked }) => [index, name, start, duration, hidden, locked])]));
   const { layer, track, depth, more, open } = one;
   const { index, node, kind, name, start, duration, hidden, locked, part, timed } = layer;
   if (track) return (one.sign = JSON.stringify([depth, start, track]));
@@ -165,7 +181,7 @@ function bringIntoView() {
   brought = now;
   const { list, tops } = allRows();
   const chosen = new Set(state.selected.flatMap((index) => [index, editor.layerOf(index)?.index]));
-  const at = list.findIndex(({ layer, track }) => !track && chosen.has(layer.index));
+  const at = list.findIndex(({ layer, track, sounds, open }) => (sounds ? !open && sounds.some(({ index }) => chosen.has(index)) : !track && chosen.has(layer.index)));
   if (at < 0) return;
   const [top, bottom] = [rows.offsetTop + tops[at] - tracks.scrollTop, rows.offsetTop + tops[at + 1] - tracks.scrollTop];
   if (top < 28) tracks.scrollTop += top - 28;
@@ -178,9 +194,11 @@ const isOpen = (layer) => opened.get(keyOf(layer)) ?? (layer.kind === 'group' &&
 /** Every row that shows now, from top to bottom: layers, parts of groups, and keyframes. */
 function visibleRows() {
   const list = [];
+  const insides = Map.groupBy ? Map.groupBy(state.comp.layers, ({ inside }) => inside) : new Map();
+  if (!Map.groupBy) for (const layer of state.comp.layers) insides.set(layer.inside, [...(insides.get(layer.inside) ?? []), layer]);
   const add = (layer, depth) => {
     const moves = editor.tracksOf(layer.index);
-    const inside = layer.part ? [] : state.comp.layers.filter((other) => other.inside === layer.index);
+    const inside = layer.part ? [] : (insides.get(layer.index) ?? []);
     const parts = partsOf(state.doc, layer);
     const shows = isOpen(layer);
     list.push({ layer, depth, more: moves.length + inside.length + parts.length > 0, open: shows });
@@ -188,7 +206,15 @@ function visibleRows() {
     for (const track of moves) list.push({ layer, track, depth: depth + 1 });
     for (const one of [...inside, ...parts].sort((a, b) => b.index - a.index)) add(one, depth + 1);
   };
-  for (const layer of state.comp.layers) if (layer.inside === null) add(layer, 0);
+  // Sound is always last. More than one of them can be closed together.
+  const top = insides.get(null) ?? [];
+  const sounds = top.filter(({ kind }) => kind === 'audio');
+  const together = sounds.length > 1;
+  for (const layer of top) if (!together || layer.kind !== 'audio') add(layer, 0);
+  if (together) {
+    list.push({ sounds, open: soundsOpen });
+    if (soundsOpen) for (const layer of sounds) add(layer, 1);
+  }
   return list;
 }
 
@@ -225,6 +251,41 @@ function layerRow(held, selected, holds) {
     event.preventDefault();
     if (!state.selected.includes(index)) editor.select([index]);
     menu({ x: event.clientX, y: event.clientY }, editor.layerMenu());
+  });
+  return row;
+}
+
+/** The row above all sounds. When it is closed it shows where each of them is. */
+function soundsRow(held, holds) {
+  const { sounds, open: shows } = held.one;
+  const flip = () => {
+    soundsOpen = !shows;
+    remember('sounds-open', soundsOpen);
+    version++;
+    render();
+  };
+  const all = () => held.one.sounds.map(({ index }) => index);
+  const [hidden, locked] = ['hidden', 'locked'].map((what) => sounds.every((layer) => layer[what]));
+  const twist = make('button', { type: 'button', className: `twist${shows ? ' open' : ''}`, title: shows ? 'Put all sounds in one row' : 'Show every sound' }, icon('right', 12));
+  const eye = iconButton(hidden ? 'hidden' : 'eye', hidden ? 'Turn all sounds on' : 'Turn all sounds off', () => editor.toggle(all(), 'data-hidden'), { className: hidden ? 'icon on' : 'icon' });
+  const lock = iconButton(locked ? 'lock' : 'unlock', locked ? 'Unlock all sounds' : 'Lock all sounds', () => editor.toggle(all(), 'data-locked'), { className: locked ? 'icon on' : 'icon' });
+  const title = make('div', { className: 'name', onclick: (event) => !event.target.closest('.icon') && flip() }, twist, icon('audio', 14), make('span', { className: 'label' }, `Audio (${sounds.length})`), lock, eye);
+  const lane = make('div', { className: 'lane' });
+  if (!shows) {
+    for (const { index, name, start, duration } of sounds) {
+      const element = make('div', { className: 'bar whole mini', title: name, onclick: (event) => editor.select([index], { add: event.shiftKey }) });
+      Object.assign(element.style, { left: placeOf(start), width: `max(${placeOf(duration)}, 3px)` });
+      lane.append(element);
+    }
+  }
+  const row = make('div', { className: `row sounds${holds ? ' holds' : ''}${hidden ? ' off' : ''}` }, title, lane);
+  row.dataset.kind = 'audio';
+  row.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    menu({ x: event.clientX, y: event.clientY }, [
+      { label: shows ? 'Put all sounds in one row' : 'Show every sound', act: flip },
+      { label: 'Select all sounds', act: () => editor.select(all()) },
+    ]);
   });
   return row;
 }
@@ -360,6 +421,9 @@ const keyMenu = (key) => [
 const strips = new Map();
 /** All strips together take no more memory than this. */
 const MOST = 60e6;
+/** Keeps a strip out of the memory of the graphics card, which the video needs. It is also drawn with
+    the rest of the timeline then, and not as a layer of its own. */
+const OWN = { willReadFrequently: true };
 
 /** Gets a bar the strip for its width. While somebody zooms the old one is stretched, and a new one
     only comes when that is over. */
@@ -432,7 +496,7 @@ onPreview((_, inside) => {
 
 async function paintWaves(canvas, file, from, rate, duration) {
   const peaks = await wavesOf(file);
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext('2d', OWN);
   context.fillStyle = 'rgb(255 255 255 / 0.4)';
   const middle = canvas.height / 2;
   // The loudest moment of the file fills the bar, so the words of a quiet voice can be seen too.
@@ -450,7 +514,7 @@ async function paintWaves(canvas, file, from, rate, duration) {
 /** Frames at whole steps of time, so another zoom finds most of them again. False when nobody was
     looking any more halfway. */
 async function paintFrames(canvas, file, from, rate, duration, wanted) {
-  const context = canvas.getContext('2d');
+  const context = canvas.getContext('2d', OWN);
   const perSecond = canvas.width / (duration * rate);
   const step = [0.25, 0.5, 1, 2, 4, 8, 16, 32, 64, 128, 256, 512].find((seconds) => seconds * perSecond >= 92) ?? 1024;
   for (let time = Math.floor(from / step) * step; time < from + duration * rate; time += step) {
@@ -473,10 +537,14 @@ function drawRuler() {
   const { comp, range } = state;
   const width = laneWidth();
   const dots = devicePixelRatio;
-  Object.assign(scale, { width: width * dots, height: 28 * dots });
-  scale.style.width = `${width}px`;
   const context = scale.getContext('2d');
-  context.scale(dots, dots);
+  // Another size means new memory, so only when it is needed.
+  if (scale.width !== Math.floor(width * dots) || scale.height !== Math.floor(28 * dots)) {
+    Object.assign(scale, { width: width * dots, height: 28 * dots });
+    scale.style.width = `${width}px`;
+  }
+  context.setTransform(dots, 0, 0, dots, 0, 0);
+  context.clearRect(0, 0, width + 1, 28);
   const left = tracks.scrollLeft;
   const place = (time) => xOf(time) - left;
 
@@ -513,19 +581,25 @@ function label(time, step) {
 /** Puts the playhead where the time is. */
 export function moveHead(following = false) {
   if (!state.comp) return;
+  // Everything is measured first. Measuring after a change makes the browser lay it all out again.
   const x = xOf(state.time);
-  $('head').style.transform = `translateX(${NAMES + x}px)`;
-  $('knob').style.transform = `translateX(${x - tracks.scrollLeft}px)`;
-  if (document.activeElement !== $('now')) $('now').value = clock(state.time);
-  $('now-frame').textContent = `frame ${editor.frameNumber()}`;
-  if (!following) return;
   const seen = x - tracks.scrollLeft;
-  if (seen > laneWidth() - 12 || seen < 0) tracks.scrollLeft = x - 24;
+  const away = following && (seen > laneWidth() - 12 || seen < 0);
+  $('head').style.transform = `translateX(${NAMES + x}px)`;
+  $('knob').style.transform = `translateX(${seen}px)`;
+  const [time, frame] = [clock(state.time), `frame ${editor.frameNumber()}`];
+  if ($('now').value !== time && document.activeElement !== $('now')) $('now').value = time;
+  if ($('now-frame').textContent !== frame) $('now-frame').textContent = frame;
+  if (away) tracks.scrollLeft = x - 24;
 }
 
+let scrolled = 0;
 tracks.addEventListener('scroll', () => {
   if (!state.comp) return;
   if (!busy && !renaming) showRows();
+  // Up and down, the ruler stays as it is.
+  if (tracks.scrollLeft === scrolled) return;
+  scrolled = tracks.scrollLeft;
   drawRuler();
   moveHead();
 });
@@ -817,12 +891,19 @@ function zoomTo(next, moment = state.time) {
   tracks.scrollLeft = xOf(moment) - keep;
 }
 
+/** A trackpad tells more often than the screen can show. */
+let wished = null;
+const zoomSoon = perFrame((next, moment) => {
+  wished = null;
+  zoomTo(next, moment);
+});
 tracks.addEventListener(
   'wheel',
   (event) => {
     if (!event.metaKey && !event.ctrlKey) return;
     event.preventDefault();
-    zoomTo(zoom * Math.exp(-event.deltaY * 0.006), timeAt(event));
+    wished = (wished ?? zoom) * Math.exp(-event.deltaY * 0.006);
+    zoomSoon(wished, timeAt(event));
   },
   { passive: false },
 );
@@ -833,7 +914,7 @@ tracks.addEventListener('gesturestart', (event) => {
 });
 tracks.addEventListener('gesturechange', (event) => {
   event.preventDefault();
-  zoomTo(pinched * event.scale, timeAt(event));
+  zoomSoon(pinched * event.scale, timeAt(event));
 });
 
 /* The buttons above the timeline */
@@ -874,8 +955,14 @@ export function readTime(text) {
 }
 
 /** The edge above the timeline makes it taller. */
-const setHeight = (height) => document.body.style.setProperty('--times', `${clamp(height, 130, innerHeight - 320)}px`);
+let tall = 270;
+const setHeight = (height) => {
+  tall = height;
+  document.body.style.setProperty('--times', `${clamp(height, 130, Math.max(innerHeight - 320, 130))}px`);
+};
 setHeight(remembered('times', 270));
+// What fits in the full screen may not fit in a window.
+addEventListener('resize', () => setHeight(tall));
 $('times-edge').addEventListener('pointerdown', (down) => {
   const before = $('times').offsetHeight;
   drag(down, {

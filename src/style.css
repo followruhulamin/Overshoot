@@ -20,11 +20,13 @@
 [hidden] { display: none !important; }
 
 html, body { height: 100%; }
+html { overflow: hidden; }
 
 body {
   display: grid;
   grid-template: 52px minmax(0, 1fr) / minmax(0, 1fr);
   overflow: hidden;
+  overflow: clip; /* a cursor or a focus can't push the window's content away either */
   background: var(--ground);
   color: var(--text);
   cursor: default;
@@ -213,7 +215,7 @@ aside { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .foot { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 8px; padding: 12px; }
 
 /* Script */
-#script { grid-template-columns: 220px minmax(0, 1fr); }
+#script { grid-template: minmax(0, 1fr) / 220px minmax(0, 1fr); min-height: 0; }
 #script > aside .bar { justify-content: space-between; padding: 6px 8px 6px 16px; }
 #script > aside .bar button { width: 28px; height: 28px; background: transparent; }
 #script > aside .bar button:hover { background: var(--raised); }
@@ -226,10 +228,10 @@ aside { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 #script-files h4 { margin: 14px 8px 4px; font-size: 11px; font-weight: 500; color: #8a8a8a; }
 #script-empty { display: grid; place-content: center; justify-items: center; gap: 12px; padding-bottom: 80px; background: var(--well); text-align: center; }
 #script-empty p { max-width: 44ch; margin-bottom: 8px; color: var(--soft); }
-#script-body { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; background: #161616; }
+#script-body { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; background: #161616; }
 #script-body .bar { justify-content: space-between; height: 44px; padding: 0 12px; border-bottom: 1px solid #242424; }
 #script-count { overflow: hidden; color: #8a8a8a; font-size: 12px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
-#script-sides { display: grid; grid-template-columns: 1fr 1fr; min-height: 0; }
+#script-sides { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr); min-height: 0; }
 #script-text {
   height: 100%;
   padding: 28px 32px 40vh;
@@ -510,8 +512,8 @@ fieldset input { position: absolute; opacity: 0; }
 #ruler-dots .dot { position: absolute; top: 12px; pointer-events: auto; transform: translateX(-50%); }
 .dot.small { min-width: 15px; height: 15px; padding: 0 3px; font-size: 9.5px; }
 .dot.small.selected { outline: 2px solid #fff; }
-#knob { position: absolute; top: 0; left: -6px; width: 12px; height: 13px; border-radius: 3px 3px 6px 6px; background: #fff; pointer-events: none; }
-#head { position: absolute; z-index: 2; top: 28px; bottom: 0; left: 0; width: 1px; background: #fff; pointer-events: none; }
+#knob { position: absolute; top: 0; left: -6px; width: 12px; height: 13px; border-radius: 3px 3px 6px 6px; background: #fff; pointer-events: none; will-change: transform; }
+#head { position: absolute; z-index: 2; top: 28px; bottom: 0; left: 0; width: 1px; background: #fff; pointer-events: none; will-change: transform; }
 #end { position: absolute; z-index: 1; top: 28px; right: 0; bottom: 0; border-left: 1px solid #4a4a4a; background: rgb(16 16 16 / 0.55); pointer-events: none; }
 #end::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 7px; cursor: ew-resize; pointer-events: auto; }
 #snap-line { position: absolute; z-index: 2; top: 28px; bottom: 0; width: 1px; background: #ffcf5c; pointer-events: none; }
@@ -557,7 +559,9 @@ fieldset input { position: absolute; opacity: 0; }
 #rows .holds .name { background: #23282f; }
 #rows .off :is(.name .label, .bar) { opacity: 0.4; }
 #rows .part .name .label { color: #cfcfcf; }
-#rows .lane { position: relative; flex: 1; }
+#rows .lane { position: relative; flex: 1; contain: layout style; }
+#rows .sounds .label { font-weight: 600; }
+#rows .bar.mini { background: var(--kind); }
 #rows .selected .lane { background: rgb(110 168 255 / 0.05); }
 
 .bar.text, .bar.shape, .bar.image, .bar.video, .bar.audio, .bar.comp, .bar.three, .bar.blender, .bar.group, #rows .bar { display: block; gap: 0; }

@@ -475,7 +475,12 @@ async function follow(time) {
   while (next !== null) {
     const time = next;
     next = null;
-    await page.play(time);
+    // One frame that fails must not hold up all the others.
+    try {
+      await page.play(time);
+    } catch (error) {
+      console.error(error);
+    }
   }
   busy = false;
 }

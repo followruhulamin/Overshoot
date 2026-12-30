@@ -585,8 +585,10 @@ export function moveHead(following = false) {
   const x = xOf(state.time);
   const seen = x - tracks.scrollLeft;
   const away = following && (seen > laneWidth() - 12 || seen < 0);
-  $('head').style.transform = `translateX(${NAMES + x}px)`;
-  $('knob').style.transform = `translateX(${seen}px)`;
+  // Both on the same whole pixel of the screen, so the handle and the line are one piece.
+  const at = Math.round(seen * devicePixelRatio) / devicePixelRatio;
+  $('head').style.transform = `translateX(${NAMES + tracks.scrollLeft + at}px)`;
+  $('knob').style.transform = `translateX(${at}px)`;
   const [time, frame] = [clock(state.time), `frame ${editor.frameNumber()}`];
   if ($('now').value !== time && document.activeElement !== $('now')) $('now').value = time;
   if ($('now-frame').textContent !== frame) $('now-frame').textContent = frame;

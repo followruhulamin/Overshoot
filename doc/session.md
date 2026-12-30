@@ -18,9 +18,11 @@ What was worked on, and what comes next. The newest day is on top.
 - Released as v0.4.0.
 - **v0.4.1:** long texts in Script scroll again. The timeline does less work while playing, scrolling and zooming, keeps its waves and frames out of the graphics memory, and can put all sounds in one row.
 - **v0.4.2:** renders of an AI agent show their progress in the open app and can be stopped there (`elsewhere.rs`). A click in the timeline ends typing, and a drag ends when the mouse was let go in another app.
+- **v0.4.3:** after a click on the ruler the playhead moves first and the picture follows (measured: 12 ms, before it waited up to half a second for a new scene). Frames can't pile up on the graphics card, one that fails doesn't stop playback, and the handle and the line of the playhead are one piece.
 
 ### Next
 
+- The first jump into a 3D scene still stops the window for up to half a second, because the scene gets ready then. Getting scenes ready beforehand would help.
 - The timeline got stuck once while the app itself was fine. Three ways for that to happen are closed in v0.4.2, but it is not proven that it was one of them.
 - Everything below the timeline was black at times in full screen. Never seen here. Less graphics memory and a height that follows the window should help. If it comes back, a screenshot is needed.
 - After many saves in a row memory still goes up to about 2 GB for a while, until WebKit cleans up.

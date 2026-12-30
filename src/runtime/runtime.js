@@ -687,6 +687,7 @@ async function seek(time) {
     if (reels.has(element)) waits.push(showReel(reels.get(element), time));
   }
   await Promise.all(waits);
+  if (!exact) await window.__overshootKeepUp?.();
 }
 
 /** Every sound with its place in time, for the sound track of the video. */

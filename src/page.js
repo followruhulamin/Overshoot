@@ -12,6 +12,14 @@ const within = (time, answer) => Promise.race([answer, new Promise((_, failed) =
 /** The address of a file in the project. */
 export const address = (path, extra = '') => `project://localhost/${path.split('/').map(encodeURIComponent).join('/')}${extra}`;
 
+/** Resolves when the window has shown what changed until now. A hidden window doesn't draw, so not
+ *  longer than a moment. */
+const painted = () =>
+  new Promise((done) => {
+    setTimeout(done, 60);
+    requestAnimationFrame(() => setTimeout(done));
+  });
+
 export class Page {
   /** The time the page shows, or should show. */
   time = 0;
@@ -161,6 +169,7 @@ export class Page {
   async #catch() {
     let shown = null;
     while (this.#shown && shown !== this.time) {
+      await painted(); // the playhead goes first: a scene that is shown for the first time can take a while
       shown = this.time;
       await this.call('seek', shown).catch(() => {});
     }

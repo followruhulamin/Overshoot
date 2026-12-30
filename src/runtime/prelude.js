@@ -44,6 +44,7 @@
   // Drawings, their textures and opened pictures are on the graphics card, and a browser takes its time
   // to give that back. A page that goes away does it at once, because the next one is often as large.
   const drawings = new Set();
+  const cards = new Set();
   const held = new Set();
   const hold = (set, thing) => {
     set.add(new WeakRef(thing));
@@ -59,6 +60,7 @@
       if (context && !known.has(this)) {
         known.add(this);
         hold(drawings, this);
+        if (context.fenceSync) hold(cards, context);
       }
       return context;
     };
@@ -78,8 +80,27 @@
   const openPicture = window.createImageBitmap;
   const pictures = new Set();
   if (openPicture) window.createImageBitmap = async (...how) => hold(pictures, await openPicture.apply(window, how));
+  const live = (set) => [...set].map((one) => one.deref()).filter(Boolean);
+
+  // A scene hands its work to the graphics card and goes on at once. Somebody who drags along the
+  // timeline would pile up seconds of work, and then the whole window waits. So a frame only counts
+  // as shown when the card is done with the one before it.
+  let marks = [];
+  window.__overshootKeepUp = async () => {
+    const before = marks;
+    marks = live(cards).flatMap((gl) => {
+      const mark = gl.isContextLost() ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (mark) gl.flush();
+      return mark ? [{ gl, mark }] : [];
+    });
+    const until = performance.now() + 2000;
+    for (const { gl, mark } of before) {
+      while (!gl.isContextLost() && gl.getSyncParameter(mark, gl.SYNC_STATUS) !== gl.SIGNALED && performance.now() < until) await new Promise((done) => setTimeout(done, 2));
+      gl.deleteSync(mark);
+    }
+  };
+
   window.addEventListener('pagehide', () => {
-    const live = (set) => [...set].map((one) => one.deref()).filter(Boolean);
     for (const picture of live(pictures)) picture.close();
     for (const { gl, what, thing } of held) if (thing.deref()) gl.deref()?.[`delete${what}`](thing.deref());
     for (const canvas of live(drawings)) {

@@ -506,13 +506,14 @@ fieldset input { position: absolute; opacity: 0; }
 #tracks-inside { position: relative; min-width: 100%; min-height: 100%; padding-bottom: 24px; }
 #ruler { position: sticky; z-index: 4; top: 0; left: 0; display: flex; width: max-content; height: 28px; background: #1b1b1b; box-shadow: 0 1px #101010; }
 #ruler .corner { width: var(--names); border-right: 1px solid #101010; }
-#ruler-lane { position: relative; overflow: hidden; margin-left: -1px; }
+#ruler-lane { position: relative; overflow: hidden; }
 #scale { display: block; height: 28px; }
 #ruler-dots { position: absolute; inset: 0; pointer-events: none; }
 #ruler-dots .dot { position: absolute; top: 12px; pointer-events: auto; transform: translateX(-50%); }
 .dot.small { min-width: 15px; height: 15px; padding: 0 3px; font-size: 9.5px; }
 .dot.small.selected { outline: 2px solid #fff; }
-#knob { position: absolute; top: 0; left: -6px; width: 12px; height: 13px; border-radius: 3px 3px 6px 6px; background: #fff; pointer-events: none; will-change: transform; }
+#knob { position: absolute; z-index: 1; top: 0; left: -6px; width: 13px; height: 13px; border-radius: 3px 3px 6px 6px; background: #fff; pointer-events: none; will-change: transform; }
+#knob::after { content: ''; position: absolute; top: 12px; left: 6px; width: 1px; height: 16px; background: #fff; } /* down to the line below the ruler */
 #head { position: absolute; z-index: 2; top: 28px; bottom: 0; left: 0; width: 1px; background: #fff; pointer-events: none; will-change: transform; }
 #end { position: absolute; z-index: 1; top: 28px; right: 0; bottom: 0; border-left: 1px solid #4a4a4a; background: rgb(16 16 16 / 0.55); pointer-events: none; }
 #end::before { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 7px; cursor: ew-resize; pointer-events: auto; }

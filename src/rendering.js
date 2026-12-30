@@ -163,3 +163,51 @@ $('rendering-stop').onclick = () => {
   void invoke('stop_render');
 };
 $('render').onclick = askRender;
+
+/* Renders of an AI agent. They run in an Overshoot of their own, which writes down how far it is. */
+
+const percent = ({ done, total }) => (total ? Math.floor((done / total) * 100) : 0);
+
+/** "about 2 min left", once enough is done to tell. */
+function timeLeft({ done, total, since }) {
+  const passed = (Date.now() - since) / 1000;
+  if (!total || passed < 4 || done < 5) return '';
+  const left = (passed / done) * (total - done);
+  return `, about ${left < 55 ? `${Math.max(Math.ceil(left / 5) * 5, 5)} s` : `${Math.round(left / 60) || 1} min`} left`;
+}
+
+function showElsewhere(renders) {
+  const [first] = renders;
+  $('elsewhere').hidden = !first;
+  $('renders-now').hidden = !first;
+  if (!first) return;
+  $('elsewhere').title = `Your AI agent is making ${renders.map(({ name }) => name).join(', ')}`;
+  $('elsewhere-text').textContent = first.stopping ? 'Stopping…' : first.total ? `Agent renders ${percent(first)}%` : 'Agent renders…';
+  $('elsewhere').style.setProperty('--done', `${percent(first)}%`);
+  $('elsewhere-stop').onclick = () => {
+    stopping.add(first.id);
+    $('elsewhere-text').textContent = 'Stopping…';
+    invoke('stop_elsewhere', { id: first.id }).catch(toast);
+  };
+  $('renders-now').replaceChildren(
+    ...renders.map((one) => {
+      const bar = make('i');
+      bar.style.setProperty('--done', `${percent(one)}%`);
+      return make('div', {}, make('strong', { title: one.name }, one.name), make('small', {}, one.stopping ? 'Stopping…' : one.total ? `${percent(one)}%${timeLeft(one)}` : 'Getting ready…'), bar);
+    }),
+  );
+}
+
+/** The ones that were asked to stop, by number. */
+const stopping = new Set();
+let looking = false;
+async function lookElsewhere() {
+  if (looking || document.hidden) return;
+  looking = true;
+  const renders = project.path ? await invoke('renders_elsewhere').catch(() => []) : [];
+  looking = false;
+  for (const id of stopping) if (!renders.some((one) => one.id === id)) stopping.delete(id);
+  showElsewhere(renders.map((one) => ({ ...one, stopping: stopping.has(one.id) })));
+}
+setInterval(lookElsewhere, 1000);
+document.addEventListener('visibilitychange', lookElsewhere);

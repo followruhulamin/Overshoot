@@ -271,9 +271,12 @@ export function drag(down, { start = () => {}, move = () => {}, stop = () => {},
   let dragged = false;
   const moved = (event) => {
     if (event.pointerId !== down.pointerId) return;
+    if (!event.buttons) return ended(event); // it was let go where nobody could see it, in another app
     if (!dragged && Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) < slip) return;
-    if (!dragged) start(event);
+    // First this, so `stop` cleans up even when `start` fails.
+    const first = !dragged;
     dragged = true;
+    if (first) start(event);
     move(event, event.clientX - down.clientX, event.clientY - down.clientY);
   };
   const ended = (event) => {

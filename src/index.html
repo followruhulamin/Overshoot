@@ -27,7 +27,11 @@
         <button id="open" title="Review another video (⌘O)">Open video…</button>
         <button id="save" title="Save the review for your AI agent (⌘S)">Save review</button>
         <button id="render" class="main" title="Make the video (⌘R)">Render…</button>
-        <div id="rendering" role="status" hidden>
+        <div id="elsewhere" class="rendering" hidden>
+          <span id="elsewhere-text"></span>
+          <button id="elsewhere-stop" class="icon" title="Stop this render" aria-label="Stop this render" data-icon="close" data-size="12"></button>
+        </div>
+        <div id="rendering" class="rendering" role="status" hidden>
           <span id="rendering-text"></span>
           <button id="rendering-stop" class="icon" title="Stop rendering" aria-label="Stop rendering" data-icon="close" data-size="12"></button>
         </div>
@@ -212,6 +216,7 @@
     <div id="work">
       <aside id="renders" aria-label="Renders">
         <h2>Renders</h2>
+        <div id="renders-now" hidden></div>
         <ol id="renders-list"></ol>
         <p id="renders-none">Every video you render shows up here.</p>
       </aside>

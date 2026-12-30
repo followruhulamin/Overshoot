@@ -4,7 +4,7 @@
 use crate::encode::Format;
 use crate::project::{list, place, settings, Kind, Workspace, CORNER};
 use crate::render::{self, Order};
-use crate::{blender, explain};
+use crate::{blender, elsewhere, explain};
 use flate2::{write::ZlibEncoder, Compression, Crc};
 use serde_json::Value;
 use std::fs;
@@ -148,7 +148,18 @@ fn work(app: &AppHandle, Job { root, task }: Job) -> Result<bool, String> {
         Task::Check { comps } => return check(app, &root, comps),
         Task::Render { comp, format, scale, from, to, name, once, clear, fps } => {
             let order = Order { comp: main(comp)?, format, scale, from, to, name, once, clear, fps };
-            let done = render::run(app, &order, progress("frame"))?;
+            let mut teller = elsewhere::Teller::new(app, &root, order.name.as_deref().unwrap_or(&order.comp));
+            let mut count = progress("frame");
+            let mut unwanted = false;
+            let made = render::run(app, &order, |done, total| {
+                count(done, total);
+                if teller.tell(done, total) && done < total {
+                    unwanted = true;
+                    render::stop_render(app.state());
+                }
+            });
+            drop(teller);
+            let done = made.map_err(|problem| if unwanted { "The person stopped this render in Overshoot. Ask before you start it again.".into() } else { problem })?;
             clear_line();
             for problem in &done.problems {
                 eprintln!("problem: {problem}");

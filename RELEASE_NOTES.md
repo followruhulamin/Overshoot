@@ -1,8 +1,6 @@
-# Overshoot v0.4.1
+# Overshoot v0.4.2
 
-- Fixed: long texts in Script can be scrolled again.
-- New: two or more sounds get a row *Audio* above them in the timeline. Click it to put all of them in one row, and turn off or lock all sounds at once.
-- The timeline is lighter while playing, scrolling and zooming, and leaves more graphics memory for the video.
-- The height of the timeline now follows the size of the window, also in full screen.
+- New: when your AI agent renders, the open app shows it. You see the percentage at the top, and in Review also a bar and about how much time is left. You can stop it there too.
+- Fixed: the timeline could stop responding while a name or a time was being typed, or after the mouse was let go in another app. A click in the timeline now always brings it back.
 
 Overshoot needs a Mac with Apple silicon and macOS 13 or newer. How everything works: https://github.com/followruhulamin/Overshoot

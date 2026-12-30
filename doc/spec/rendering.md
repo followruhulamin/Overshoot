@@ -40,6 +40,8 @@ Mistakes in the page don't stop a render. They are listed when it is done.
 
 Every project has `.overshoot/cli`. It works with the app open or closed, and shows no window.
 
+A render that an agent starts shows in the open window too: *Agent renders 43%* at the top, and a bar with the time that is left above the renders in Review. It can be stopped there, and the agent is told that a person did that. The two talk through small notes in the caches of the Mac (`elsewhere.rs`).
+
 | Command | |
 | --- | --- |
 | `look [composition] [seconds …]` | Pictures of these moments. Without moments, nine in one picture. `--sheet`, `--size` |

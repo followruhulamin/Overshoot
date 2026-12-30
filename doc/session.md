@@ -17,9 +17,11 @@ What was worked on, and what comes next. The newest day is on top.
 - **New projects** have their settings in `.overshoot/overshoot.json`, and `assets/fonts` is only made for the first font. Older projects stay as they are.
 - Released as v0.4.0.
 - **v0.4.1:** long texts in Script scroll again. The timeline does less work while playing, scrolling and zooming, keeps its waves and frames out of the graphics memory, and can put all sounds in one row.
+- **v0.4.2:** renders of an AI agent show their progress in the open app and can be stopped there (`elsewhere.rs`). A click in the timeline ends typing, and a drag ends when the mouse was let go in another app.
 
 ### Next
 
+- The timeline got stuck once while the app itself was fine. Three ways for that to happen are closed in v0.4.2, but it is not proven that it was one of them.
 - Everything below the timeline was black at times in full screen. Never seen here. Less graphics memory and a height that follows the window should help. If it comes back, a screenshot is needed.
 - After many saves in a row memory still goes up to about 2 GB for a while, until WebKit cleans up.
 - Try full screen by hand: the test window stays at the edge of the screen, so only the layout and the keys were tested.

@@ -11,7 +11,7 @@ import { fileAt, frameOf, onPreview, wavesOf } from './project.js';
 import { clock } from './review.js';
 import { get } from './source.js';
 import * as stage from './stage.js';
-import { $, clamp, drag, icon, iconButton, make, menu, perFrame, remember, remembered, toast } from './ui.js';
+import { $, clamp, drag, icon, iconButton, isTyping, make, menu, perFrame, remember, remembered, toast } from './ui.js';
 
 const tracks = $('tracks');
 const rows = $('rows');
@@ -872,11 +872,23 @@ function rename(label, layer) {
   label.replaceWith(input);
   input.focus();
   input.select();
+  if (document.activeElement !== input) input.onblur(); // it can't be typed in, so nobody would ever end it
 }
 
 tracks.addEventListener('pointerdown', (down) => {
   if (down.button === 0 && down.target.closest('.lane, #rows, #tracks-inside') && !down.target.closest('.bar, .key, .name, #ruler, #end')) editor.select([]);
 });
+
+// A click here ends what somebody was typing. By itself it would not, because nothing here can be
+// selected, and until then the rows stand still and the space bar types a space.
+$('times').addEventListener(
+  'pointerdown',
+  ({ target }) => {
+    const typing = document.activeElement;
+    if (isTyping(typing) && !typing.contains(target)) typing.blur();
+  },
+  { capture: true },
+);
 
 /* Zooming */
 

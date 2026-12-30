@@ -8,6 +8,7 @@ mod animate;
 mod blender;
 mod capture;
 mod cli;
+mod elsewhere;
 mod encode;
 mod fonts;
 mod footage;
@@ -450,6 +451,8 @@ fn main() {
             fonts::list_fonts,
             render::render_video,
             render::stop_render,
+            elsewhere::renders_elsewhere,
+            elsewhere::stop_elsewhere,
             render::picture_comp,
             serve::set_stage,
             serve::is_used,

@@ -38,7 +38,7 @@ A [Tauri 2](https://tauri.app) app. The window is plain JavaScript modules, HTML
 | `sound.rs`, `fonts.rs`, `media.rs` | Sound, fonts, shared parts |
 | `proxy.rs` | Copies of videos that are quick to jump around in |
 | `blender.rs` | Runs Blender |
-| `cli.rs` | The commands for agents |
+| `cli.rs`, `elsewhere.rs` | The commands for agents, and how far their renders are |
 | `review.rs` | Saved reviews and drafts |
 | `updater.rs` | Updates |
 

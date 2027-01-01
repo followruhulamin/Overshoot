@@ -4,6 +4,7 @@
 import * as editor from './editor.js';
 import { state } from './editor.js';
 import { address } from './page.js';
+import { say } from './platform.js';
 import { fileAt, frameOf, isRender, nameOf, onFiles, project, refreshFiles } from './project.js';
 import * as stage from './stage.js';
 import { dropAt } from './timeline.js';
@@ -117,10 +118,10 @@ function fileMenu(file) {
     composition && { label: 'Open', act: () => go(file) },
     file.path !== state.path && file.path !== project.main && { label: 'Add to the video', act: () => put(file) },
     !composition && file.kind !== 'code' && { label: file.kind === 'blender' ? 'Open in Blender' : 'Open in its own app', act: () => invoke('open_file', { path: file.path }).catch(toast) },
-    { label: 'Show in Finder', act: () => invoke('reveal_file', { path: file.path }).catch(toast) },
+    { label: say`Show in Finder`, act: () => invoke('reveal_file', { path: file.path }).catch(toast) },
     null,
     file.path !== project.main && { label: 'Rename…', act: () => rename(file).catch(toast) },
-    file.path !== project.main && { label: 'Move to Bin', danger: true, act: () => bin(file).catch(toast) },
+    file.path !== project.main && { label: say`Move to Bin`, danger: true, act: () => bin(file).catch(toast) },
   ].filter((item) => item !== false);
 }
 
@@ -156,13 +157,13 @@ async function bin(file) {
   const users = await usersOf(file.path);
   if (users.length) {
     const names = users.map(({ path }) => nameOf(path)).join(' and ');
-    const answer = await ask({ title: `${nameOf(file.path)} is still used`, text: `${names} ${users.length === 1 ? 'shows' : 'show'} it. Without the file there will be an empty spot in the video.`, yes: 'Move to Bin', no: 'Keep it' });
+    const answer = await ask({ title: `${nameOf(file.path)} is still used`, text: `${names} ${users.length === 1 ? 'shows' : 'show'} it. Without the file there will be an empty spot in the video.`, yes: say`Move to Bin`, no: 'Keep it' });
     if (answer !== 'yes') return;
   }
   if (state.path === file.path) await editor.open(project.main);
   await invoke('trash_file', { path: file.path });
   await refreshFiles([file.path]);
-  toast(`${nameOf(file.path)} is in the Bin now.`);
+  toast(say`${nameOf(file.path)} is in the Bin now.`);
 }
 
 /* New files */

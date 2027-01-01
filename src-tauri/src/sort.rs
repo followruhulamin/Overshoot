@@ -4,6 +4,7 @@
 //! another file points to stays where it is, because moving it would break that link: the textures
 //! of a Blender scene, the footage of an After Effects project, the pictures of a web page.
 
+use crate::os::slashed;
 use crate::project::{free_name, is_machinery, place, relative, Kind, CORNER, FOLDERS};
 use aho_corasick::AhoCorasick;
 use flate2::read::GzDecoder;
@@ -96,7 +97,7 @@ pub fn plan(root: &Path) -> io::Result<Plan> {
     let pinned = links(root, &files, &candidates);
     let mut taken = HashSet::new();
     for file in candidates {
-        let from = file.to_string_lossy().into_owned();
+        let from = slashed(file);
         if let Some(reason) = pinned.get(file) {
             plan.stays.push(Stay { path: from, reason: reason.clone() });
             continue;
@@ -139,7 +140,7 @@ fn destination(root: &Path, file: &Path, taken: &mut HashSet<PathBuf>) -> String
         let ext = file.extension().map(|ext| format!(".{}", ext.to_string_lossy())).unwrap_or_default();
         path = target.join(format!("{stem}-{n}{ext}"));
     }
-    path.to_string_lossy().into_owned()
+    slashed(&path)
 }
 
 /// Which files have to stay, and why. Both ends of a link stay: the file with the path in it, and
@@ -159,7 +160,7 @@ fn links(root: &Path, files: &[PathBuf], candidates: &[&Path]) -> BTreeMap<PathB
 
     for file in files.iter().filter(|file| points_to_others(file)) {
         let short = file.strip_prefix(root).unwrap_or(file);
-        let label = short.to_string_lossy().into_owned();
+        let label = slashed(short);
         let Some(content) = readable(file) else {
             // Packed too tightly to look into. Everything next to it could be in use.
             let around = short.parent().unwrap_or(Path::new(""));
@@ -224,7 +225,7 @@ pub fn run(root: &Path, moves: &[Move]) -> io::Result<()> {
             fs::rename(&from, &to).map(|()| to)
         });
         match moved {
-            Ok(to) => done.push(Move { from: one.from.clone(), to: to.strip_prefix(root).unwrap_or(&to).to_string_lossy().into_owned() }),
+            Ok(to) => done.push(Move { from: one.from.clone(), to: slashed(to.strip_prefix(root).unwrap_or(&to)) }),
             Err(error) => {
                 result = Err(error);
                 break;

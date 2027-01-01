@@ -8,6 +8,7 @@ import * as change from './edits.js';
 import { KINDS, kindOf, signOf } from './layers.js';
 import { easing, PIECES, PRESETS, readColour, readPreset } from './motion.js';
 import { firstFont, hexOf, allFonts, pickColour, pickFont, WEIGHTS } from './picker.js';
+import { keys as keyNames, say } from './platform.js';
 import { filesOf, isRender, nameOf } from './project.js';
 import { isLine } from './shapes.js';
 import { changeStyle, fromPlainText, get, has, parse, plainText, setAttributes, setInner, setStyles, styleOf } from './source.js';
@@ -795,7 +796,7 @@ const precomp = () =>
 const three = () =>
   section(
     'three.js scene',
-    fileLine('data-three', button('Show in Finder', () => invoke('reveal_file', { path: get(one(), 'data-three') }).catch(toast))),
+    fileLine('data-three', button(say`Show in Finder`, () => invoke('reveal_file', { path: get(one(), 'data-three') }).catch(toast))),
     settings('data-params'),
     button('Ask an AI agent to change it…', () => editor.copyForAgent(`Please change the three.js scene in ${get(one(), 'data-three')}. `)),
   );
@@ -845,7 +846,7 @@ function blender() {
     note(() => {
       if (!about) return 'Looking at the scene…';
       if (about.problem) return about.problem;
-      if (about.installed === false) return 'Blender isn’t on this Mac. Install it to render this scene.';
+      if (about.installed === false) return say`Blender isn’t on this Mac. Install it to render this scene.`;
       const { done, total } = baking.get(path) ?? {};
       if (busy()) return total ? `Frame ${done} of ${total}` : 'Blender is starting…';
       if (!about.frames) return 'It has no rendered frames yet, so there is nothing to show.';
@@ -908,7 +909,7 @@ function aboutComposition() {
           ['⇧⌘C', 'Make a precomp'],
           ['[ ]', 'Start or end here, with ⌥ trim'],
           ['J K', 'Keyframe before, or after'],
-        ].map(([keys, what]) => make('div', {}, make('dt', {}, ...keys.split(' ').map((key) => make('kbd', {}, key))), make('dd', {}, what))),
+        ].map(([keys, what]) => make('div', {}, make('dt', {}, ...keys.split(' ').map((key) => make('kbd', {}, keyNames(key)))), make('dd', {}, keyNames(what)))),
       ),
     ),
   ];

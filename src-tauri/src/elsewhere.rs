@@ -6,10 +6,10 @@
 //! from a render that broke off.
 
 use crate::cache_dir;
+use crate::os::{lock_of, overwrite};
 use crate::project::Workspace;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
-use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, State};
@@ -41,6 +41,8 @@ pub struct Teller {
     path: PathBuf,
     /// Nothing when it can't be written. The render goes on without it.
     file: Option<File>,
+    /// Kept for as long as the render goes on, where the lock is a file of its own.
+    _lock: Option<File>,
     last: Instant,
 }
 
@@ -55,12 +57,18 @@ impl Teller {
             fs::create_dir_all(&folder)?;
             let _ = fs::remove_file(path.with_extension("stop"));
             let file = OpenOptions::new().write(true).create(true).truncate(true).open(&path)?;
-            file.lock()?;
-            Ok::<_, std::io::Error>(file)
+            let apart = lock_of(&path);
+            if apart == path {
+                file.lock()?;
+                return Ok((file, None));
+            }
+            let lock = File::create(apart)?;
+            lock.lock()?;
+            Ok::<_, std::io::Error>((file, Some(lock)))
         };
-        let file = open().ok();
+        let (file, lock) = open().map_or((None, None), |(file, lock)| (Some(file), lock));
         let note = Note { id, root: root.into(), name: name.into(), done: 0, total: 0, since: 0 };
-        let teller = Self { note, path, file, last: Instant::now() };
+        let teller = Self { note, path, file, _lock: lock, last: Instant::now() };
         teller.write();
         teller
     }
@@ -70,7 +78,7 @@ impl Teller {
         let mut text = serde_json::to_vec(&self.note).unwrap_or_default();
         if text.len() <= LENGTH {
             text.resize(LENGTH, b' ');
-            let _ = file.write_all_at(&text, 0);
+            let _ = overwrite(file, &text);
         }
     }
 
@@ -93,9 +101,15 @@ impl Teller {
 impl Drop for Teller {
     fn drop(&mut self) {
         if self.file.is_some() {
-            let _ = fs::remove_file(&self.path);
-            let _ = fs::remove_file(self.path.with_extension("stop"));
+            forget(&self.path);
         }
+    }
+}
+
+/// Takes away a note and what belongs to it.
+fn forget(note: &Path) {
+    for file in [note.to_path_buf(), note.with_extension("stop"), lock_of(note)] {
+        let _ = fs::remove_file(file);
     }
 }
 
@@ -107,12 +121,12 @@ fn notes(folder: &Path, root: &Path) -> Vec<Note> {
             continue;
         }
         let Ok(file) = File::open(&path) else { continue };
-        if file.try_lock().is_ok() {
+        let held = if lock_of(&path) == path { file.try_lock().is_err() } else { File::open(lock_of(&path)).is_ok_and(|lock| lock.try_lock().is_err()) };
+        if !held {
             // Nobody holds it. A new one is a moment away from being locked.
             let old = file.metadata().and_then(|info| info.modified()).is_ok_and(|time| time.elapsed().is_ok_and(|age| age > Duration::from_secs(5)));
             if old {
-                let _ = fs::remove_file(&path);
-                let _ = fs::remove_file(path.with_extension("stop"));
+                forget(&path);
             }
             continue;
         }

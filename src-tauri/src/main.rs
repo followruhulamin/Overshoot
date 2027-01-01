@@ -4,6 +4,9 @@
 //! Everything you see is drawn by the window in `../src`. This side opens projects and videos,
 //! makes the renders, handles updates, and is the only part that touches files.
 
+// Without this a black window for text opens next to the app.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod animate;
 mod blender;
 mod capture;
@@ -11,9 +14,16 @@ mod cli;
 mod elsewhere;
 mod encode;
 mod fonts;
+#[cfg(any(windows, test))]
+mod ffmpeg;
 mod footage;
 mod frames;
-mod media;
+#[cfg(target_os = "macos")]
+#[path = "mac/mod.rs"]
+mod os;
+#[cfg(windows)]
+#[path = "windows/mod.rs"]
+mod os;
 mod project;
 mod proxy;
 mod render;
@@ -26,7 +36,6 @@ mod stream;
 mod updater;
 
 use frames::Frames;
-use objc2_foundation::{ns_string, NSDictionary, NSNumber, NSUserDefaults};
 use project::Workspace;
 use review::{Draft, Saving, Stamp};
 use serde::Serialize;
@@ -34,7 +43,6 @@ use serde_json::{json, Value};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use tauri::http::{header, StatusCode};
@@ -81,6 +89,8 @@ struct OpenVideo {
     comments: Value,
     /// The file was replaced after these comments were written.
     changed: bool,
+    /// The window can't play the video itself. A copy that it can is on its way.
+    waiting: bool,
 }
 
 #[tauri::command(async)]
@@ -102,8 +112,15 @@ fn last_opened(app: AppHandle) -> Option<PathBuf> {
     path.exists().then_some(path)
 }
 
+/// How far the copy is that `open_video` said to wait for.
+#[tauri::command(async)]
+fn copy_state(path: PathBuf, app: AppHandle) -> &'static str {
+    proxy::progress(&app, &path)
+}
+
 #[tauri::command(async)]
 fn open_video(path: PathBuf, app: AppHandle, open: State<'_, Open>, workspace: State<'_, Workspace>) -> Result<OpenVideo, String> {
+    let path = os::shown(&path);
     let turn = open.turn.fetch_add(1, Ordering::SeqCst) + 1;
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let supported = path.extension().is_some_and(|ext| VIDEO_TYPES.iter().any(|known| ext.eq_ignore_ascii_case(known)));
@@ -128,8 +145,11 @@ fn open_video(path: PathBuf, app: AppHandle, open: State<'_, Open>, workspace: S
     draft.stamp = stamp;
 
     // The copy that is quick to jump around in, when there is one. Otherwise it comes later.
-    let url = format!("video://localhost/{turn}{}", if proxy::ask(&app, &path).is_some() { "/preview" } else { "" });
-    let opened = OpenVideo { frames: frames::read(&path), comments: draft.comments.clone(), name, url, changed, path };
+    let copy = proxy::ask(&app, &path).is_some();
+    let site = if cfg!(windows) { "http://video.localhost" } else { "video://localhost" };
+    let url = format!("{site}/{turn}{}", if copy { "/preview" } else { "" });
+    let waiting = !copy && os::proxy::needs_copy(&path);
+    let opened = OpenVideo { frames: frames::read(&path), comments: draft.comments.clone(), name, url, changed, waiting, path };
     let mut session = open.lock();
     if open.turn.load(Ordering::SeqCst) != turn {
         return Err("Another video was opened.".into());
@@ -235,12 +255,12 @@ fn finish_review(markdown: String, open: State<'_, Open>) -> Result<PathBuf, Str
         return Err(explain(&error));
     }
     if session.about_comp {
-        return Ok(saving.folder);
+        return Ok(os::shown(&saving.folder));
     }
     session.draft.folder = Some(saving.folder.clone());
     // The review itself is safe by now. Losing this link only means the next save uses a new folder.
     let _ = review::save_draft(&session.draft_path, &session.draft);
-    Ok(saving.folder)
+    Ok(os::shown(&saving.folder))
 }
 
 #[tauri::command(async)]
@@ -254,7 +274,7 @@ fn cancel_review(open: State<'_, Open>) {
 fn show_review(open: State<'_, Open>) {
     let folder = open.lock().draft.folder.clone();
     if let Some(folder) = folder {
-        let _ = Command::new("/usr/bin/open").arg("-R").arg(folder.join("review.md")).status();
+        let _ = os::reveal(&folder.join("review.md"));
     }
 }
 
@@ -297,6 +317,7 @@ fn cache_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_cache_dir().map_err(|error| error.to_string())
 }
 
+#[cfg(target_os = "macos")]
 fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let item = |id: &str, label: &str, keys: Option<&str>| {
         let item = MenuItemBuilder::with_id(id, label);
@@ -323,7 +344,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
                 .item(&item("save", "Save Review", Some("Cmd+S"))?)
                 .item(&item("render", "Render…", Some("Cmd+R"))?)
                 .separator()
-                .item(&item("show-project", "Show Project in Finder", None)?)
+                .item(&item("show-project", &format!("Show Project in {}", os::FILES), None)?)
                 .item(&item("close", "Close Project or Video", Some("Cmd+Shift+W"))?)
                 .separator()
                 .close_window()
@@ -350,16 +371,44 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .build()
 }
 
-/// macOS likes to turn "---" into a long dash while somebody types. In a script that is how a table
-/// or a line across the page is made, so it has to stay what it is.
-fn leave_dashes_alone() {
-    let no = NSNumber::new_bool(false);
-    let off = NSDictionary::from_slices(&[ns_string!("WebAutomaticDashSubstitutionEnabled")], &[no.as_ref()]);
-    // SAFETY: the value is a number, which is what this setting is about.
-    unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&off) };
+/// The keys are only written here, and heard by the window: the browser in it gets them first.
+#[cfg(windows)]
+fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    let item = |id: &str, label: &str, keys: &str| MenuItemBuilder::with_id(id, if keys.is_empty() { label.to_owned() } else { format!("{label}\t{keys}") }).build(app);
+    MenuBuilder::new(app)
+        .items(&[
+            &SubmenuBuilder::new(app, "&File")
+                .item(&item("open-project", "New or Open Project…", "Ctrl+Shift+O")?)
+                .item(&item("open", "Open Video…", "Ctrl+O")?)
+                .separator()
+                .item(&item("save", "Save Review", "Ctrl+S")?)
+                .item(&item("render", "Render…", "Ctrl+R")?)
+                .separator()
+                .item(&item("show-project", &format!("Show Project in {}", os::FILES), "")?)
+                .item(&item("close", "Close Project or Video", "Ctrl+Shift+W")?)
+                .separator()
+                .item(&item("quit", "Exit", "")?)
+                .build()?,
+            &SubmenuBuilder::new(app, "&Edit").item(&item("undo", "Undo", "Ctrl+Z")?).item(&item("redo", "Redo", "Ctrl+Shift+Z")?).build()?,
+            &SubmenuBuilder::new(app, "&View")
+                .item(&item("script", "Script", "Ctrl+1")?)
+                .item(&item("edit", "Edit", "Ctrl+2")?)
+                .item(&item("review", "Review", "Ctrl+3")?)
+                .build()?,
+            &SubmenuBuilder::new(app, "&Help")
+                .item(&item("check-updates", "Check for Updates…", "")?)
+                .item(&item("update-settings", "Update Settings…", "Ctrl+,")?)
+                .separator()
+                .item(&item("about", "About Overshoot", "")?)
+                .build()?,
+        ])
+        .build()
 }
 
 fn main() {
+    // Before anything is printed.
+    #[cfg(windows)]
+    os::prepare();
     let job = match cli::asked(std::env::args().skip(1)) {
         Some(Ok(job)) => Some(job),
         Some(Err(problem)) => {
@@ -368,7 +417,8 @@ fn main() {
         }
         None => None,
     };
-    leave_dashes_alone();
+    #[cfg(not(windows))]
+    os::prepare();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -407,13 +457,18 @@ fn main() {
         })
         .menu(menu)
         .on_menu_event(|app, event| {
-            let _ = app.emit("menu", event.id().as_ref());
+            match (event.id().as_ref(), app.get_webview_window("main")) {
+                // The same as the cross in the corner: the window saves before it goes.
+                ("quit", Some(window)) => drop(window.close()),
+                (id, _) => drop(app.emit("menu", id)),
+            }
         })
         .invoke_handler(only_for_the_window(tauri::generate_handler![
             pick_video,
             pick_folder,
             last_opened,
             open_video,
+            copy_state,
             grab_frame,
             grab_file,
             sound_peaks,
@@ -483,6 +538,10 @@ fn main() {
     };
     app.run(move |app, event| match event {
         RunEvent::Ready => {
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                os::leave_keys(&window);
+            }
             if let Some(job) = job.take() {
                 let app = app.clone();
                 std::thread::spawn(move || {
@@ -502,7 +561,10 @@ fn main() {
 /// those. So commands only listen to the window that shows Overshoot itself.
 fn only_for_the_window(commands: impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static) -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
     move |invoke| {
-        if invoke.message.webview_ref().label() == "main" {
+        // On Windows the pages of a project can send messages too, and Tauri takes them for its own.
+        let from = invoke.message.headers().get(header::ORIGIN).and_then(|origin| origin.to_str().ok());
+        let trusted = !cfg!(windows) || from == Some(serve::WINDOW) || (cfg!(debug_assertions) && from.is_some_and(|from| from.starts_with("http://127.0.0.1:")));
+        if trusted && invoke.message.webview_ref().label() == "main" {
             return commands(invoke);
         }
         invoke.resolver.reject("Only the Overshoot window may do this.");
@@ -514,18 +576,22 @@ fn only_for_the_window(commands: impl Fn(Invoke<Wry>) -> bool + Send + Sync + 's
 /// start to finish: `OVERSHOOT_SCRIPT=test.js`. Results come back as "report" events.
 #[cfg(debug_assertions)]
 fn scripted(builder: tauri::Builder<Wry>) -> tauri::Builder<Wry> {
-    use tauri::{ActivationPolicy, Listener, LogicalPosition, LogicalSize};
+    #[cfg(target_os = "macos")]
+    use tauri::LogicalPosition;
+    use tauri::{Listener, LogicalSize};
     let Ok(path) = std::env::var("OVERSHOOT_SCRIPT") else { return builder };
     let script = fs::read_to_string(path).expect("the test script can be read");
     builder
         // It runs before the window does, so a test can also stand in for the clipboard or Finder.
-        .append_invoke_initialization_script(format!("\n;(() => {{ if (location.protocol !== 'project:') {{\n{script}\n}} }})();\n"))
+        .append_invoke_initialization_script(format!("\n;(() => {{ if (location.protocol !== 'project:' && location.hostname !== 'project.localhost') {{\n{script}\n}} }})();\n"))
         .setup(|app| {
             app.listen_any("report", |event| println!("{}", event.payload()));
             // Stay out of the way of whoever is using this Mac: no focus, no Dock icon, and only a
             // strip at the edge of the screen. macOS puts a window to sleep when none of it shows.
-            app.set_activation_policy(ActivationPolicy::Accessory);
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             let window = app.get_webview_window("main").expect("the window is there");
+            #[cfg(target_os = "macos")]
             if let Some(screen) = window.current_monitor()? {
                 let width = screen.size().to_logical::<f64>(screen.scale_factor()).width;
                 window.set_position(LogicalPosition::new(width - 24.0, 60.0))?;

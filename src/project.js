@@ -1,5 +1,6 @@
 // The project that is open: its name, its files, and who wants to know when those change.
 
+import { isWindows } from './platform.js';
 import { guide, fill } from './setup.js';
 import { invoke, make } from './ui.js';
 
@@ -21,7 +22,7 @@ export const onFiles = (listener) => listeners.add(listener);
 
 export const fileAt = (path) => project.files.find((file) => file.path === path) ?? null;
 export const filesOf = (...kinds) => project.files.filter((file) => kinds.includes(file.kind));
-export const nameOf = (path) => path.split('/').at(-1);
+export const nameOf = (path) => path.split(isWindows ? /[\\/]/ : '/').at(-1);
 /** Overshoot makes its videos in `render`. A HyperFrames project keeps them in `renders`. */
 export const isRender = (path) => /^renders?\//i.test(path);
 /** Every video that can be reviewed, the newest first. */
@@ -76,6 +77,25 @@ const previews = new Set();
 /** @param listener called with the path on this Mac when a video got a copy that is quick to jump
  *  around in, and with its path in the project when it has one */
 export const onPreview = (listener) => previews.add(listener);
+/** Resolves when there is a copy that the window can play, for a video that it can't play itself. */
+export async function copyOf(path) {
+  const { listen } = window.__TAURI__.event;
+  let look;
+  const changed = new Promise((done) => (look = done));
+  const hear = ({ payload }) => payload === path && look();
+  const stops = await Promise.all(['preview-ready', 'preview-failed'].map((name) => listen(name, hear)));
+  try {
+    let state = await invoke('copy_state', { path }); // it may have been ready before anybody listened
+    if (state === 'coming') {
+      await changed;
+      state = await invoke('copy_state', { path });
+    }
+    if (state !== 'ready') throw new Error(`“${nameOf(path)}” can’t be played here, and no copy could be made of it.`);
+  } finally {
+    for (const stop of stops) stop();
+  }
+}
+
 window.__TAURI__.event.listen('preview-ready', ({ payload }) => {
   const inside = project.path && payload.startsWith(`${project.path}/`) ? payload.slice(project.path.length + 1) : null;
   // Until now these were only near the moment that was asked for.

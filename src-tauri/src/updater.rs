@@ -1,12 +1,12 @@
 //! In-app updates from GitHub Releases, with Minisign verification and a manual download fallback.
 
+use crate::os;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
@@ -16,7 +16,12 @@ pub const GITHUB_REPO: &str = "followruhulamin/Overshoot";
 pub const RELEASES_URL: &str = "https://github.com/followruhulamin/Overshoot/releases";
 /// The person who made Overshoot, for the About window.
 const AUTHOR_URL: &str = "https://www.ruhulamin.net";
-pub const LATEST_RELEASE_API: &str = "https://api.github.com/repos/followruhulamin/Overshoot/releases/latest";
+/// On a Mac the newest release counts. The ones for Windows come out apart from it.
+const RELEASES_API: &str = if cfg!(windows) {
+    "https://api.github.com/repos/followruhulamin/Overshoot/releases?per_page=30"
+} else {
+    "https://api.github.com/repos/followruhulamin/Overshoot/releases/latest"
+};
 
 fn default_true() -> bool {
     true
@@ -121,9 +126,18 @@ pub fn compare_versions(v1: &str, v2: &str) -> Ordering {
     Ordering::Equal
 }
 
+/// The file that somebody installs by hand.
+fn download_name(version: &str) -> String {
+    if cfg!(windows) {
+        format!("Overshoot_{version}_x64-setup.exe")
+    } else {
+        format!("Overshoot_v{version}.zip")
+    }
+}
+
 pub fn manual_download_url(version: &str) -> String {
     let ver = clean_version(version);
-    format!("https://github.com/{GITHUB_REPO}/releases/download/v{ver}/Overshoot_v{ver}.zip")
+    format!("https://github.com/{GITHUB_REPO}/releases/download/v{ver}/{}", download_name(&ver))
 }
 
 pub fn release_url(version: &str) -> String {
@@ -156,7 +170,7 @@ fn save_settings_to(path: &Path, settings: &UpdateSettings) -> io::Result<()> {
 }
 
 fn fetch_latest_release_json() -> Result<Value, String> {
-    let output = Command::new("/usr/bin/curl")
+    let output = os::quiet(os::CURL)
         .args([
             "-fsSL",
             "-H",
@@ -165,14 +179,28 @@ fn fetch_latest_release_json() -> Result<Value, String> {
             "User-Agent: Overshoot",
             "--max-time",
             "10",
-            LATEST_RELEASE_API,
+            RELEASES_API,
         ])
         .output()
         .map_err(|e| format!("Failed to run curl: {e}"))?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
     }
-    serde_json::from_slice(&output.stdout).map_err(|e| format!("Invalid GitHub API response: {e}"))
+    let answer = serde_json::from_slice(&output.stdout).map_err(|e| format!("Invalid GitHub API response: {e}"))?;
+    Ok(match answer {
+        Value::Array(releases) => newest_with_installer(releases),
+        one => one,
+    })
+}
+
+/// The newest release that has something to install on this computer.
+fn newest_with_installer(releases: Vec<Value>) -> Value {
+    let version = |release: &Value| clean_version(release["tag_name"].as_str().unwrap_or_default());
+    let fits = |release: &Value| {
+        let name = download_name(&version(release));
+        release["draft"] != true && release["prerelease"] != true && release["assets"].as_array().is_some_and(|assets| assets.iter().any(|asset| asset["name"] == name.as_str()))
+    };
+    releases.into_iter().filter(fits).max_by(|a, b| compare_versions(&version(a), &version(b))).unwrap_or(Value::Null)
 }
 
 #[tauri::command]
@@ -204,7 +232,7 @@ pub async fn check_for_update(app: AppHandle, pending: State<'_, PendingUpdate>)
             let date = update.raw_json.get("pub_date").and_then(|v| v.as_str()).map(String::from);
             *pending.lock() = Some(update);
 
-            // Best-effort native macOS notification.
+            // Best-effort native notification.
             let _ = app
                 .notification()
                 .builder()
@@ -353,11 +381,7 @@ pub fn open_url(url: String) -> Result<(), String> {
     if !is_allowed_url(&url) {
         return Err("URL is not allowed.".to_string());
     }
-    let status = Command::new("/usr/bin/open")
-        .arg(&url)
-        .status()
-        .map_err(|e| format!("Could not open link: {e}"))?;
-    if !status.success() {
+    if !os::browse(&url).map_err(|e| format!("Could not open link: {e}"))? {
         return Err("Could not open link in browser.".to_string());
     }
     Ok(())
@@ -387,12 +411,20 @@ mod tests {
     fn builds_expected_github_urls() {
         assert_eq!(
             manual_download_url("v0.1.0"),
-            "https://github.com/followruhulamin/Overshoot/releases/download/v0.1.0/Overshoot_v0.1.0.zip"
+            format!("https://github.com/followruhulamin/Overshoot/releases/download/v0.1.0/{}", if cfg!(windows) { "Overshoot_0.1.0_x64-setup.exe" } else { "Overshoot_v0.1.0.zip" })
         );
         assert_eq!(
             release_url("0.1.2"),
             "https://github.com/followruhulamin/Overshoot/releases/tag/v0.1.2"
         );
+    }
+
+    #[test]
+    fn finds_the_newest_release_with_an_installer() {
+        let release = |tag: &str, asset: String| serde_json::json!({ "tag_name": tag, "draft": false, "prerelease": false, "assets": [{ "name": asset }] });
+        let list = vec![release("v0.9.0", "other.txt".into()), release("v0.5.2", download_name("0.5.2")), release("v0.5.10", download_name("0.5.10"))];
+        assert_eq!(newest_with_installer(list)["tag_name"], "v0.5.10");
+        assert_eq!(newest_with_installer(Vec::new()), Value::Null);
     }
 
     #[test]

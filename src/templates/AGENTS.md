@@ -13,7 +13,7 @@ Overshoot app, and you edit the same files as text. Both see each other's change
 | `{{main}}` | The main composition: the video itself |
 | `compositions/` | Precomps: compositions that are used inside others |
 | `assets/images`, `video`, `audio`, `models` | Everything the video uses |
-| `assets/fonts` | Font files, only for fonts that are not on this Mac. Make the folder when you need it |
+| `assets/fonts` | Font files, only for fonts that are not on this computer. Make the folder when you need it |
 | `three/` | three.js scenes |
 | `blender/` | Blender files. `blender/frames/` holds their rendered pictures, don't edit those |
 | `review/` | Comments from the person, with pictures. Work through these when asked |
@@ -37,6 +37,8 @@ You can't watch the video, but you can look at it. These work while the app is o
 
 They print the paths of the pictures they make. **Look after every change, and run `check` before
 you say that you are done.** `.overshoot/cli help` lists the other options.
+
+In PowerShell or the Command Prompt of Windows it is `.overshoot\cli` instead of `.overshoot/cli`.
 
 ## A composition
 

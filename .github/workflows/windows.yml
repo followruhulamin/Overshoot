@@ -1,0 +1,131 @@
+name: Windows
+
+# Tests Overshoot on Windows and makes the installer. Nothing is published from here: the installer
+# is kept with the run, and doc/spec/testing.md says how it becomes a release.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['windows-support']
+    paths-ignore: ['**.md']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  test:
+    name: Tests and the real window
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+      - name: Get ffmpeg
+        run: ./scripts/ffmpeg-windows.ps1
+      - name: Tests of the window code
+        run: node --test (Get-ChildItem tests/*.test.js)
+      - name: Tests of the Rust code
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build the app for a test in its window
+        if: always()
+        run: cargo build --manifest-path src-tauri/Cargo.toml
+      - name: Renders
+        if: always()
+        run: node scripts/smoke.mjs src-tauri/target/debug/overshoot.exe src-tauri/ffmpeg | Tee-Object smoke.log; if ($LASTEXITCODE) { exit 1 }
+      - name: The window
+        if: always()
+        run: |
+          $root = (Get-ChildItem $env:TEMP -Filter 'overshoot-*' -Directory | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-ChildItem | Select-Object -First 1).FullName.Replace('\', '/')
+          New-Item -ItemType Directory shots -Force | Out-Null
+          $script = (Get-Content scripts/window.js -Raw -Encoding utf8).Replace("'PROJECT'", "'$root'")
+          [IO.File]::WriteAllText("$pwd/shots/window.js", $script)
+          $env:OVERSHOOT_SCRIPT = "$pwd/shots/window.js"
+          $env:OVERSHOOT_DATA = "$pwd/shots/data"
+          $env:OVERSHOOT_SIZE = '1000x700'
+          $app = Start-Process src-tauri/target/debug/overshoot.exe -PassThru -RedirectStandardOutput shots/window.log -RedirectStandardError shots/errors.log
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $picture = New-Object Drawing.Bitmap $size.Width, $size.Height
+            [Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+            $picture.Save("$pwd/shots/$name.png")
+          }
+          $taken = @{}
+          for ($i = 0; $i -lt 180; $i++) {
+            Start-Sleep 1
+            $log = Get-Content shots/window.log -Raw -Encoding utf8
+            foreach ($name in 'review', 'edit') { if ($log -match "look: $name" -and -not $taken[$name]) { $taken[$name] = 1; Start-Sleep 3; Shot $name } }
+            if ($log -match '"done"|"failed' -or $app.HasExited) { break }
+          }
+          Shot 'end'
+          if (-not $app.HasExited) { Stop-Process $app -Force }
+          Get-Content shots/window.log, shots/errors.log -Encoding utf8
+          if ($log -notmatch '"done"' -or $log -match '"error') { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: |
+            shots/*.png
+            shots/*.log
+
+  installer:
+    name: The installer
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+      - name: Get ffmpeg
+        run: ./scripts/ffmpeg-windows.ps1
+      - run: npm ci
+      - name: Build
+        run: npx tauri build --bundles nsis
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          compression-level: 0
+      - name: Install it, as somebody would
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe
+          Get-FileHash $setup -Algorithm SHA256 | Format-List
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $home1 = "$env:LOCALAPPDATA\Overshoot"
+          Get-ChildItem $home1 -Recurse | Select-Object FullName, Length | Format-Table -AutoSize -Wrap
+          if (-not (Test-Path "$home1\overshoot.exe") -or -not (Test-Path "$home1\ffmpeg\ffmpeg.exe")) { throw 'Something is missing.' }
+      - name: Renders with the installed app
+        run: node scripts/smoke.mjs "$env:LOCALAPPDATA\Overshoot\overshoot.exe" src-tauri/ffmpeg; if ($LASTEXITCODE) { exit 1 }
+      - name: It starts, and makes the command for agents
+        run: |
+          $app = Start-Process "$env:LOCALAPPDATA\Overshoot\overshoot.exe" -PassThru
+          Start-Sleep 12
+          if ($app.HasExited) { throw "It stopped with $($app.ExitCode)." }
+          if (-not $app.Responding) { throw 'It hangs.' }
+          $app.MainWindowTitle
+          Stop-Process $app -Force
+      - name: Uninstall it
+        run: |
+          Start-Process "$env:LOCALAPPDATA\Overshoot\uninstall.exe" -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          if (Test-Path "$env:LOCALAPPDATA\Overshoot\overshoot.exe") { throw 'It is still there.' }

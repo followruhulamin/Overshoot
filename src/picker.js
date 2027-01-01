@@ -1,6 +1,7 @@
 // Choosing a colour and choosing a font.
 
 import { readColour } from './motion.js';
+import { say, site } from './platform.js';
 import { clamp, drag, invoke, make, popover, remember, remembered, perFrame } from './ui.js';
 
 /* Colours, as hue (0 to 360), saturation, brightness and opacity (0 to 1) */
@@ -126,7 +127,7 @@ let fonts = null;
 export function forgetFonts() {
   fonts = null;
   document.querySelector('link[data-fonts]')?.remove();
-  const sheet = make('link', { rel: 'stylesheet', href: `project://localhost/__overshoot/fonts.css?${Date.now()}` });
+  const sheet = make('link', { rel: 'stylesheet', href: `${site('project')}/__overshoot/fonts.css?${Date.now()}` });
   sheet.dataset.fonts = '';
   document.head.append(sheet);
 }
@@ -170,7 +171,7 @@ export async function pickFont(where, { now, choose }) {
       : [
           ['In this project', fits.filter(({ own }) => own)],
           ['Used last', recent.map((name) => fits.find((one) => one.name === name)).filter((one) => one && !one.own)],
-          ['On this Mac', fits.filter(({ own }) => !own)],
+          [say`On this Mac`, fits.filter(({ own }) => !own)],
         ];
     rows.replaceChildren(...groups.filter(([, some]) => some.length).flatMap(([title, some]) => [title && make('h4', {}, title), ...some.map(item)].filter(Boolean)));
     if (!fits.length) rows.append(make('p', {}, 'No font with this name. Put a font file in assets/fonts to use it in this project.'));

@@ -2,6 +2,15 @@
 // first line. Overshoot adds it to every page it shows, so it is never part of the file itself.
 
 (() => {
+  // On Windows the app puts its own tools in every page. They are not for the pages of a project.
+  for (const name of ['__TAURI__', '__TAURI_INTERNALS__', '__TAURI_EVENT_PLUGIN_INTERNALS__', 'isTauri']) {
+    try {
+      delete window[name];
+    } catch {
+      // The app turns their messages down as well.
+    }
+  }
+
   /** Timelines of GSAP and the like. Overshoot moves the ones it finds here. */
   window.__timelines ??= {};
 

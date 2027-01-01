@@ -92,8 +92,12 @@ pub fn answer(app: &AppHandle, request: &Request<Vec<u8>>) -> Response<Vec<u8>> 
     response
 }
 
+/// Where the window itself comes from. Windows has no addresses of an app's own, so there it looks
+/// like a website.
+pub const WINDOW: &str = if cfg!(windows) { "http://tauri.localhost" } else { "tauri://localhost" };
+
 fn is_app(origin: &str) -> bool {
-    origin == "tauri://localhost" || (cfg!(debug_assertions) && origin.starts_with("http://127.0.0.1:"))
+    origin == WINDOW || (cfg!(debug_assertions) && origin.starts_with("http://127.0.0.1:"))
 }
 
 fn reply(app: &AppHandle, request: &Request<Vec<u8>>) -> Result<Response<Vec<u8>>, String> {
@@ -134,11 +138,17 @@ fn reply(app: &AppHandle, request: &Request<Vec<u8>>) -> Result<Response<Vec<u8>
             // A page on the stage asks for a copy of a video that is quick to jump around in.
             "preview" => {
                 let video = find(&root, &asked("path").unwrap_or_default()).ok_or_else(missing)?;
-                let address = proxy::ask(app, &video).map(|(_, key)| format!("/{OURS}preview/{key}.mov"));
+                let address = proxy::ask(app, &video).map(|(copy, _)| format!("/{OURS}preview/{}", copy.file_name().unwrap_or_default().to_string_lossy()));
+                Ok(with(serde_json::to_vec(&address).unwrap_or_default(), "application/json"))
+            }
+            #[cfg(windows)]
+            "stand-in" => {
+                let file = find(&root, &asked("path").unwrap_or_default()).ok_or_else(missing)?;
+                let address = proxy::stand_in(app, &file)?.map(|name| format!("/{OURS}preview/{name}"));
                 Ok(with(serde_json::to_vec(&address).unwrap_or_default(), "application/json"))
             }
             _ if ours.starts_with("preview/") => {
-                let copy = ours.strip_prefix("preview/").and_then(|name| name.strip_suffix(".mov")).and_then(|key| proxy::by_key(app, key)).ok_or_else(missing)?;
+                let copy = ours.strip_prefix("preview/").and_then(|name| name.rsplit_once('.')).map(|(key, _)| key).and_then(|key| proxy::by_key(app, key)).ok_or_else(missing)?;
                 let range = request.headers().get(header::RANGE).and_then(|range| range.to_str().ok());
                 stream::answer(&copy, range).map_err(|error| error.to_string())
             }
@@ -274,7 +284,7 @@ mod tests {
 
     #[test]
     fn only_the_app_itself_may_read_across() {
-        assert!(is_app("tauri://localhost"));
-        assert!(!is_app("https://example.com") && !is_app("null") && !is_app("project://localhost"));
+        assert!(is_app(WINDOW));
+        assert!(!is_app("https://example.com") && !is_app("null") && !is_app("project://localhost") && !is_app("http://project.localhost"));
     }
 }

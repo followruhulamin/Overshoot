@@ -154,6 +154,23 @@ async function preview(video) {
   if (copy && (video.getAttribute('src') ?? own) === own) video.src = copy;
 }
 
+/** The files that something else stands in for, by their element. */
+const replaced = new WeakMap();
+
+/** The browser in Windows can't open every file. A page still needs to know how large and how long it
+ *  is, so something of the same size and length takes its place. */
+async function standIn(element) {
+  if (location.hostname !== 'project.localhost') return;
+  const own = element.getAttribute('src') ?? element.querySelector('source')?.getAttribute('src');
+  const url = own && new URL(own, location.href);
+  if (!url || url.origin !== location.origin || url.pathname.startsWith('/__overshoot/')) return;
+  const path = decodeURIComponent(url.pathname.slice(1));
+  const other = await fetch(`/__overshoot/stand-in?path=${encodeURIComponent(path)}`).then((answer) => (answer.ok ? answer.json() : null), () => null);
+  if (!other) return;
+  replaced.set(element, path);
+  element.src = other;
+}
+
 async function media(element) {
   await load(element);
   if (!exact && element instanceof HTMLAudioElement) void sound.decode(element);
@@ -163,6 +180,7 @@ async function load(element) {
   element.preload = 'auto';
   element.controls = false;
   if (!exact && element instanceof HTMLVideoElement) await preview(element);
+  await standIn(element);
   if (!element.currentSrc && !element.src && !element.querySelector('source')) return null;
   const enough = element instanceof HTMLVideoElement && !exact ? 2 : 1;
   if (element.readyState >= enough) return null;
@@ -531,7 +549,7 @@ function seekTimelines() {
 
 const footage = new WeakMap();
 const inProject = (element) => (element.currentSrc || element.src).startsWith(`${location.origin}/`);
-const pathOf = (element) => decodeURIComponent(new URL(element.currentSrc || element.src).pathname.slice(1));
+const pathOf = (element) => replaced.get(element) ?? decodeURIComponent(new URL(element.currentSrc || element.src).pathname.slice(1));
 
 /** A video in a render: a canvas in its place, with exact frames from macOS. */
 class Footage {

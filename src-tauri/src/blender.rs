@@ -1,18 +1,18 @@
 //! Blender scenes in a project.
 //!
-//! Overshoot does not read `.blend` files. It asks the Blender on this Mac to render one, in the
+//! Overshoot does not read `.blend` files. It asks the Blender on this computer to render one, in the
 //! background, and keeps the frames in `blender/frames/<name>/`. Those frames are what a layer
 //! with `data-blender` shows. The `.blend` file itself is never changed.
 
 use crate::explain;
 use crate::project::{free_name, place, relative, write, Workspace};
-use crate::render::Awake;
+use crate::os::{blender as find, quiet, Awake, NO_BLENDER as MISSING};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::fs;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::UNIX_EPOCH;
@@ -23,7 +23,7 @@ const LIST: &str = "frames.json";
 /// Lines that are meant for Overshoot start with this. Blender and its add-ons say a lot more.
 const MARK: &str = "OVERSHOOT ";
 
-/// The Blender that is rendering now. One at a time, because each uses all of the Mac.
+/// The Blender that is rendering now. One at a time, because each uses all of the computer.
 #[derive(Default)]
 pub struct Kiln {
     child: Mutex<Option<Child>>,
@@ -56,35 +56,13 @@ pub struct Frames {
 
 #[derive(Serialize, Debug)]
 pub struct Scene {
-    /// Blender is on this Mac.
+    /// Blender is on this computer.
     installed: bool,
     frames: Option<Frames>,
     /// The scene was changed after its frames were rendered.
     changed: bool,
     busy: bool,
 }
-
-/// Blender, wherever it was put.
-fn find() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Applications"));
-    let program = |app: PathBuf| Some(app.join("Contents/MacOS/Blender")).filter(|program| program.is_file());
-    for folder in [Some(PathBuf::from("/Applications")), home].into_iter().flatten() {
-        if let Some(found) = program(folder.join("Blender.app")) {
-            return Some(found);
-        }
-        // "Blender 4.5.app", or a folder with it in there.
-        let mut others: Vec<_> = fs::read_dir(&folder).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
-        others.retain(|path| path.file_name().is_some_and(|name| name.to_string_lossy().to_lowercase().starts_with("blender")));
-        others.sort();
-        if let Some(found) = others.into_iter().rev().find_map(|path| program(path.clone()).or_else(|| program(path.join("Blender.app")))) {
-            return Some(found);
-        }
-    }
-    let search = Command::new("/usr/bin/mdfind").arg("kMDItemCFBundleIdentifier == 'org.blenderfoundation.blender'").output().ok()?;
-    String::from_utf8_lossy(&search.stdout).lines().find_map(|line| program(PathBuf::from(line)))
-}
-
-const MISSING: &str = "Blender was not found on this Mac. Get it for free at blender.org and put it in your Applications folder.";
 
 fn folder_of(root: &Path, scene: &Path) -> PathBuf {
     root.join(FRAMES).join(scene.file_stem().unwrap_or_default())
@@ -119,7 +97,7 @@ pub async fn new_blender(name: String, width: u32, height: u32, fps: f64, durati
         place(&root, &format!("blender/{name}.blend"))?;
         let file = free_name(&folder, &format!("{name}.blend"));
         let wish = json!({ "file": file, "width": width, "height": height, "fps": fps, "frames": (duration * fps).round().max(1.0) });
-        let output = Command::new(program)
+        let output = quiet(program)
             .args(["--background", "--factory-startup", "--python-exit-code", "1", "--python-expr", STARTER, "--", &wish.to_string()])
             .stdin(Stdio::null())
             .output()
@@ -186,7 +164,7 @@ fn bake(program: &Path, root: &Path, file: &Path, kiln: &Kiln, progress: &mut im
     let blend = changed_at(file);
 
     // A scene can hold scripts of its own. Those stay off, as they do in Blender itself.
-    let mut child = Command::new(program)
+    let mut child = quiet(program)
         .args(["--background", "--disable-autoexec"])
         .arg(file)
         .args(["--python-exit-code", "1", "--python-expr", RENDER, "--"])

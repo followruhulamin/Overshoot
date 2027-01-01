@@ -4,11 +4,9 @@ use crate::animate::{Animation, Look, FASTEST_GIF};
 use crate::capture::Camera;
 use crate::encode::{Encoder, Format, Rate};
 use crate::footage::Projector;
+use crate::os::{shown, Awake};
 use crate::project::{place, relative, settings, Workspace};
 use crate::sound::{self, Track};
-use objc2::rc::Retained;
-use objc2::runtime::{NSObjectProtocol, ProtocolObject};
-use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs;
@@ -172,7 +170,7 @@ pub fn run(app: &AppHandle, order: &Order, mut progress: impl FnMut(usize, usize
     } else {
         samples.map(Track::new).transpose().and_then(|track| Encoder::new(&half, size, rate, format, track)).and_then(|mut encoder| {
             let paper = encoder.paper();
-            let take = |at| paper.sheet().and_then(|picture| camera.take(rate.at(first + at), &picture).map(|()| picture));
+            let take = |at| paper.sheet().and_then(|mut picture| camera.take(rate.at(first + at), &mut picture).map(|()| picture));
             shoot(total, &room.stop, &mut progress, take, move |at, picture| {
                 encoder.add(at, &picture)?;
                 if at + 1 == total { encoder.finish(total) } else { Ok(()) }
@@ -187,7 +185,7 @@ pub fn run(app: &AppHandle, order: &Order, mut progress: impl FnMut(usize, usize
     fs::rename(&half, &target).map_err(|error| crate::explain(&error))?;
     Ok(Rendered {
         file: relative(&root, &target),
-        path: target,
+        path: shown(&target),
         frames: if format.is_sound() { 0 } else { total },
         width: if format.is_sound() { 0 } else { camera.width },
         height: if format.is_sound() { 0 } else { camera.height },
@@ -315,23 +313,6 @@ fn with_camera<T>(app: &AppHandle, comp: &str, scale: f64, work: impl FnOnce(&Ca
     let done = work(&Camera::open(app, comp, scale, false)?);
     app.state::<Projector>().clear();
     done
-}
-
-/// Keeps the Mac and its screen on. Without a screen nothing is drawn.
-pub struct Awake(Retained<ProtocolObject<dyn NSObjectProtocol>>);
-
-impl Awake {
-    pub fn new(reason: &str) -> Self {
-        let options = NSActivityOptions::UserInitiated | NSActivityOptions::IdleDisplaySleepDisabled | NSActivityOptions::LatencyCritical;
-        Self(NSProcessInfo::processInfo().beginActivityWithOptions_reason(options, &NSString::from_str(reason)))
-    }
-}
-
-impl Drop for Awake {
-    fn drop(&mut self) {
-        // SAFETY: this is the activity that began in `new`, and it ends only once.
-        unsafe { NSProcessInfo::processInfo().endActivity(&self.0) };
-    }
 }
 
 #[cfg(test)]

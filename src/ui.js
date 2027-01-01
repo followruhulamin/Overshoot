@@ -1,5 +1,7 @@
 // Small things that every part of the window uses: elements, icons, questions, menus and drags.
 
+import { keys } from './platform.js';
+
 export const { invoke } = window.__TAURI__.core;
 export const $ = (id) => document.getElementById(id);
 export const clamp = (value, low, high) => Math.min(Math.max(value, low), high);
@@ -240,7 +242,7 @@ export function menu(where, items) {
       make('span', { className: 'check' }, item.on ? '✓' : ''),
       item.icon ? icon(item.icon) : null,
       make('span', { className: 'label' }, item.label),
-      item.keys ? make('kbd', {}, item.keys) : null,
+      item.keys ? make('kbd', {}, keys(item.keys)) : null,
     );
     button.role = 'menuitem';
     list.append(button);

@@ -119,6 +119,7 @@ input[type='range']::-webkit-slider-thumb { width: 12px; height: 12px; border-ra
 
 /* Title bar. The space on the left belongs to the window buttons. */
 header { display: flex; align-items: center; gap: 16px; padding: 0 14px 0 88px; }
+[data-system='windows'] header { padding-left: 14px; }
 header .side { display: flex; flex: 1 1 0; align-items: center; gap: 8px; min-width: 0; }
 header .end { justify-content: flex-end; min-width: max-content; }
 header p { flex-shrink: 20; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

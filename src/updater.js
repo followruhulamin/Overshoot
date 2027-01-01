@@ -1,6 +1,8 @@
 // In-app updater UI and pure helper logic.
 // Keep top-level pure so Node tests can import helpers without window.__TAURI__ or DOM.
 
+import { isWindows } from './platform.js';
+
 const RELEASES_URL = 'https://github.com/followruhulamin/Overshoot/releases';
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 const PERIODIC_CHECK_MS = 30 * 60 * 1000;
@@ -147,7 +149,7 @@ export function initUpdater({ toast } = {}) {
     $(`${prefix}-error-text`).textContent = state.errorMessage;
     const manualBtn = $(`${prefix}-error-manual`);
     if (manualBtn && state.availableUpdate) {
-      manualBtn.textContent = `Download Overshoot_v${state.availableUpdate.version}.zip manually`;
+      manualBtn.textContent = isWindows ? `Download version ${state.availableUpdate.version} manually` : `Download Overshoot_v${state.availableUpdate.version}.zip manually`;
     }
   }
 

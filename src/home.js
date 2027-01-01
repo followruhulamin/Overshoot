@@ -171,7 +171,7 @@ register('home', {
     const recent = await invoke('recent_projects').catch(() => []);
     $('recent').hidden = !recent.length;
     $('recent-list').replaceChildren(
-      ...recent.slice(0, 8).map(({ path, name }) => make('button', { type: 'button', title: path, onclick: () => openAnything(path) }, icon('folder', 16), make('span', { className: 'label' }, name), make('small', {}, path.replace(/^\/Users\/[^/]+/, '~').split('/').slice(0, -1).join('/')))),
+      ...recent.slice(0, 8).map(({ path, name }) => make('button', { type: 'button', title: path, onclick: () => openAnything(path) }, icon('folder', 16), make('span', { className: 'label' }, name), make('small', {}, path.replace(/^([A-Z]:)?\/Users\/[^/]+/i, '~').split('/').slice(0, -1).join('/')))),
     );
   },
 });

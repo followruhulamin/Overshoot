@@ -3,13 +3,8 @@
 //! A font file only has to be in that folder. The pages then know it by the name it gives itself,
 //! without anything to install or write down.
 
+use crate::os::fonts::{installed, look_into};
 use crate::project::{relative, Kind, Workspace};
-use objc2::rc::autoreleasepool;
-use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CFURL};
-use objc2_core_text::{
-    kCTFontFamilyNameAttribute, kCTFontSlantTrait, kCTFontTraitsAttribute, kCTFontVariationAxesAttribute, kCTFontVariationAxisIdentifierKey, kCTFontVariationAxisMaximumValueKey,
-    kCTFontVariationAxisMinimumValueKey, kCTFontWeightTrait, CTFontCollection, CTFontDescriptor, CTFontManagerCreateFontDescriptorsFromURL,
-};
 use percent_encoding::{utf8_percent_encode, AsciiSet, NON_ALPHANUMERIC};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,11 +28,11 @@ pub struct Family {
 
 /// One face in a font file.
 #[derive(Debug, Clone, PartialEq)]
-struct Face {
-    family: String,
+pub struct Face {
+    pub family: String,
     /// The lightest and the boldest it can be. The same twice, except in a variable font.
-    weight: (u16, u16),
-    italic: bool,
+    pub weight: (u16, u16),
+    pub italic: bool,
 }
 
 #[tauri::command(async)]
@@ -64,14 +59,6 @@ fn families(faces: impl IntoIterator<Item = Face>, own: bool) -> Vec<Family> {
     found.into_values().map(|(name, weights, italic)| Family { name, weights: weights.into_iter().collect(), italic, own }).collect()
 }
 
-fn installed() -> Vec<Face> {
-    autoreleasepool(|_| {
-        // SAFETY: CoreText may be used from any thread, and everything here is its own to manage.
-        let list = unsafe { CTFontCollection::from_available_fonts(None).matching_font_descriptors() };
-        list.map(|list| descriptors(&list).iter().filter_map(|one| face(one)).collect()).unwrap_or_default()
-    })
-}
-
 /// Every face in the font folder of a project, with its file.
 fn faces(root: &Path) -> Vec<(PathBuf, Face)> {
     let mut found = Vec::new();
@@ -91,11 +78,7 @@ fn faces(root: &Path) -> Vec<(PathBuf, Face)> {
 }
 
 fn read(path: &Path) -> Vec<Face> {
-    let mut list = autoreleasepool(|_| {
-        // SAFETY: as above.
-        let list = CFURL::from_file_path(path).and_then(|url| unsafe { CTFontManagerCreateFontDescriptorsFromURL(&url) });
-        list.map(|list| descriptors(&list).iter().filter_map(|one| face(one)).collect::<Vec<_>>()).unwrap_or_default()
-    });
+    let mut list = look_into(path);
     // A variable font lists every weight that has a name. They are all the same face.
     let mut seen = Vec::new();
     list.retain(|face| {
@@ -109,43 +92,7 @@ fn read(path: &Path) -> Vec<Face> {
     list
 }
 
-fn descriptors(list: &CFArray) -> Vec<CFRetained<CTFontDescriptor>> {
-    // SAFETY: the two calls that make these lists promise that they only hold font descriptors.
-    let list = unsafe { list.cast_unchecked::<CTFontDescriptor>() };
-    list.iter().collect()
-}
-
-fn face(descriptor: &CTFontDescriptor) -> Option<Face> {
-    // SAFETY: the names are constants, and every value is checked for its type before it is used.
-    unsafe {
-        let family = descriptor.attribute(kCTFontFamilyNameAttribute)?.downcast::<CFString>().ok()?.to_string();
-        let traits = descriptor.attribute(kCTFontTraitsAttribute).and_then(|traits| traits.downcast::<CFDictionary>().ok());
-        let part = |name: &CFString| traits.as_deref().and_then(|traits| value(traits, name)).unwrap_or(0.0);
-        let weight = css_weight(part(kCTFontWeightTrait));
-        let axes = descriptor.attribute(kCTFontVariationAxesAttribute).and_then(|axes| axes.downcast::<CFArray>().ok());
-        let range = axes.and_then(|axes| {
-            const WEIGHT: f64 = 0x7767_6874 as f64; // "wght"
-            let axes = axes.cast_unchecked::<CFDictionary>();
-            let axis = axes.iter().find(|axis| value(axis, kCTFontVariationAxisIdentifierKey) == Some(WEIGHT))?;
-            Some((value(&axis, kCTFontVariationAxisMinimumValueKey)? as u16, value(&axis, kCTFontVariationAxisMaximumValueKey)? as u16))
-        });
-        Some(Face { family, weight: range.unwrap_or((weight, weight)), italic: part(kCTFontSlantTrait) > 0.01 })
-    }
-}
-
-fn value(dictionary: &CFDictionary, name: &CFString) -> Option<f64> {
-    // SAFETY: the keys of these dictionaries are strings. The value is checked.
-    let dictionary = unsafe { dictionary.cast_unchecked::<CFString, CFType>() };
-    dictionary.get(name)?.downcast::<CFNumber>().ok()?.as_f64()
-}
-
-/// CoreText counts from -1 to 1, CSS from 100 to 900.
-fn css_weight(weight: f64) -> u16 {
-    const STEPS: [(f64, u16); 9] = [(-0.8, 100), (-0.6, 200), (-0.4, 300), (0.0, 400), (0.23, 500), (0.3, 600), (0.4, 700), (0.56, 800), (0.62, 900)];
-    STEPS.iter().min_by(|a, b| (a.0 - weight).abs().total_cmp(&(b.0 - weight).abs())).map_or(400, |step| step.1)
-}
-
-/// For files macOS can't look into: "OpenSans-SemiBoldItalic.woff2" says enough.
+/// For files the system can't look into: "OpenSans-SemiBoldItalic.woff2" says enough.
 fn guess(path: &Path) -> Face {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let (family, style) = stem.split_once(['-', '_']).unwrap_or((&stem, ""));
@@ -175,6 +122,7 @@ mod tests {
     use super::*;
     use crate::project::tests::Room;
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn knows_the_fonts_of_this_mac() {
         let list = families(installed(), false);
@@ -184,11 +132,21 @@ mod tests {
         assert!(list.windows(2).all(|pair| pair[0].name.to_lowercase() < pair[1].name.to_lowercase()));
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn knows_the_fonts_of_windows() {
+        let list = families(installed(), false);
+        let arial = list.iter().find(|family| family.name == "Arial").expect("comes with Windows");
+        assert!(arial.italic && arial.weights.contains(&400) && arial.weights.contains(&700), "{arial:?}");
+        let variable = list.iter().find(|family| family.name == "Bahnschrift");
+        assert!(variable.is_none_or(|family| family.weights.len() > 3), "{variable:?}");
+    }
+
     #[test]
     fn font_files_get_a_rule_each() {
         let room = Room::new("fonts");
-        // Two fonts that come with macOS, one of them with many faces in a single file.
-        room.put("assets/fonts/my georgia.ttf", fs::read("/System/Library/Fonts/Supplemental/Georgia Bold Italic.ttf").unwrap());
+        // A font that comes with the system, and a file that only looks like one.
+        room.put("assets/fonts/my georgia.ttf", fs::read(if cfg!(windows) { "C:/Windows/Fonts/georgiaz.ttf" } else { "/System/Library/Fonts/Supplemental/Georgia Bold Italic.ttf" }).unwrap());
         room.put("assets/fonts/Broken-SemiBoldItalic.woff2", "not a font");
         let sheet = sheet(&room.0);
         assert!(sheet.contains("font-family: \"Georgia\"; font-weight: 700; font-style: italic; src: url(\"/assets/fonts/my%20georgia.ttf\")"), "{sheet}");
@@ -204,10 +162,4 @@ mod tests {
         assert_eq!(families([face((400, 400)), face((700, 700))], true)[0].weights, [400, 700]);
     }
 
-    #[test]
-    fn weights_from_coretext() {
-        for (weight, css) in [(-0.8, 100), (0.0, 400), (0.24, 500), (0.4, 700), (1.0, 900)] {
-            assert_eq!(css_weight(weight), css);
-        }
-    }
 }

@@ -3,6 +3,7 @@
 
 import { markdown, speakingTime } from './markdown.js';
 import { address } from './page.js';
+import { say } from './platform.js';
 import { fileAt, nameOf, onFiles, project, refreshFiles } from './project.js';
 import { briefing, fileName } from './setup.js';
 import { SharedText } from './shared.js';
@@ -68,10 +69,10 @@ function render() {
     button.addEventListener('contextmenu', (event) => {
       event.preventDefault();
       menu({ x: event.clientX, y: event.clientY }, [
-        { label: 'Show in Finder', act: () => invoke('reveal_file', { path: file.path }).catch(toast) },
+        { label: say`Show in Finder`, act: () => invoke('reveal_file', { path: file.path }).catch(toast) },
         { label: 'Rename…', off: !file.path.startsWith('script/'), act: () => rename(file).catch(toast) },
         null,
-        { label: 'Move to Bin', danger: true, off: !file.path.startsWith('script/'), act: () => bin(file).catch(toast) },
+        { label: say`Move to Bin`, danger: true, off: !file.path.startsWith('script/'), act: () => bin(file).catch(toast) },
       ]);
     });
     return button;
@@ -96,7 +97,7 @@ async function rename(file) {
 }
 
 async function bin(file) {
-  const answer = await ask({ title: `Move ${nameOf(file.path)} to the Bin?`, text: 'You can take it out of the Bin again in Finder.', yes: 'Move to Bin', no: 'Keep it' });
+  const answer = await ask({ title: say`Move ${nameOf(file.path)} to the Bin?`, text: say`You can take it out of the Bin again in Finder.`, yes: say`Move to Bin`, no: 'Keep it' });
   if (answer !== 'yes') return;
   if (open?.path === file.path) close();
   await invoke('trash_file', { path: file.path });

@@ -3,6 +3,7 @@ node_modules/
 release/
 src-tauri/target/
 src-tauri/gen/
+src-tauri/ffmpeg/
 .DS_Store
 *.sig
 latest.json

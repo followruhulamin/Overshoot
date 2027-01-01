@@ -5,34 +5,25 @@
 //! second instead. It has the same size and the same frames at the same moments. Renders and the
 //! pictures of a review never use it.
 
-use crate::media::{address, any, asset, name, number, said, settings};
+use crate::os::proxy::{copy, kind, needs_copy, KINDS};
+use crate::os::shown;
 use crate::{cache_dir, frames, sound, still};
-use block2::RcBlock;
-use objc2::rc::{autoreleasepool, Retained};
-use objc2_av_foundation::{
-    AVAssetReader, AVAssetReaderTrackOutput, AVAssetTrack, AVAssetWriter, AVAssetWriterInput, AVAssetWriterInputPixelBufferAdaptor, AVAssetWriterStatus, AVFileTypeQuickTimeMovie, AVMediaCharacteristicContainsAlphaChannel,
-    AVMediaCharacteristicContainsHDRVideo, AVMediaCharacteristicUsesWideGamutColorSpace, AVMediaTypeAudio, AVMediaTypeVideo, AVVideoAllowFrameReorderingKey, AVVideoAverageBitRateKey, AVVideoCodecKey, AVVideoCodecTypeH264,
-    AVVideoCompressionPropertiesKey, AVVideoHeightKey, AVVideoMaxKeyFrameIntervalDurationKey, AVVideoWidthKey,
-};
-use objc2_core_media::{kCMTimeZero, CMSampleBuffer};
-use objc2_core_video::{kCVPixelBufferPixelFormatTypeKey, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange};
-use objc2_foundation::{NSFileManager, NSFileSystemFreeSize, NSNumber, NSString};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::{Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Seconds between key frames. A video with less than `FINE` between them is quick enough itself.
-const STEP: f64 = 0.5;
+pub const STEP: f64 = 0.5;
 const FINE: f64 = 1.1;
 /// What all copies together, and all small pictures together, may take on the disk.
-const MOST_COPIES: u64 = 20_000_000_000;
+pub const MOST_COPIES: u64 = 20_000_000_000;
 const MOST_PICTURES: u64 = 500_000_000;
 /// The disk keeps at least this much room.
-const SPARE: u64 = 10_000_000_000;
+pub const SPARE: u64 = 10_000_000_000;
 
 #[derive(Default)]
 pub struct Previews {
@@ -75,8 +66,8 @@ fn copies(app: &AppHandle) -> Option<PathBuf> {
 /// The copy with this key, when it is there. The key comes from a page, so it is looked at closely.
 pub fn by_key(app: &AppHandle, key: &str) -> Option<PathBuf> {
     let sensible = key.len() == 32 && key.bytes().all(|byte| byte.is_ascii_hexdigit());
-    let file = copies(app)?.join(format!("{key}.mov"));
-    (sensible && file.is_file()).then_some(file)
+    let folder = copies(app)?;
+    KINDS.iter().filter(|_| sensible).map(|kind| folder.join(format!("{key}.{kind}"))).find(|file| file.is_file())
 }
 
 /// The copy of a video and its key, when it is there.
@@ -91,6 +82,7 @@ fn state_of(app: &AppHandle, video: &Path, key: &str) -> State {
         return *known;
     }
     let state = match frames::longest_jump(video) {
+        _ if needs_copy(video) => State::Slow,
         Some(seconds) if seconds > FINE => State::Slow,
         _ => State::Fine,
     };
@@ -116,6 +108,33 @@ pub fn ask(app: &AppHandle, video: &Path) -> Option<(PathBuf, String)> {
     None
 }
 
+/// How far the copy of a video is: "ready", "never" when none can be made, and otherwise "coming".
+pub fn progress(app: &AppHandle, video: &Path) -> &'static str {
+    let Some(key) = key_of(video, "") else { return "never" };
+    if by_key(app, &key).is_some() {
+        return "ready";
+    }
+    if state_of(app, video, &key) == State::Never { "never" } else { "coming" }
+}
+
+/// The address of what a page can load instead of a file that this browser can't open, if that is so.
+#[cfg(windows)]
+pub fn stand_in(app: &AppHandle, file: &Path) -> Result<Option<String>, String> {
+    use crate::os::proxy::{stand_in, stand_in_kind};
+    static ONE_BY_ONE: Mutex<()> = Mutex::new(());
+    let Some(kind) = stand_in_kind(file) else { return Ok(None) };
+    let _turn = ONE_BY_ONE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let key = key_of(file, "stand-in").ok_or("The file is gone.")?;
+    if by_key(app, &key).is_none() {
+        let folder = copies(app).ok_or("There is no place for it.")?;
+        fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        let half = folder.join(format!(".{key}-{}.{kind}", std::process::id()));
+        stand_in(file, &half)?;
+        crate::os::rename(&half, &folder.join(format!("{key}.{kind}"))).map_err(|error| error.to_string())?;
+    }
+    Ok(Some(format!("{key}.{kind}")))
+}
+
 /// One copy at a time, so the rest of the app stays quick.
 fn start(app: AppHandle) -> Sender<(PathBuf, String)> {
     let (send, receive) = channel::<(PathBuf, String)>();
@@ -126,9 +145,7 @@ fn start(app: AppHandle) -> Sender<(PathBuf, String)> {
                 eprintln!("No quick copy of {}: {problem}", video.display());
             }
             app.state::<Previews>().lock().insert(key, if made.is_ok() { State::Slow } else { State::Never });
-            if made.is_ok() {
-                let _ = app.emit_to("main", "preview-ready", &video);
-            }
+            let _ = app.emit_to("main", if made.is_ok() { "preview-ready" } else { "preview-failed" }, shown(&video));
         }
     });
     send
@@ -138,9 +155,10 @@ fn make(app: &AppHandle, video: &Path, key: &str) -> Result<(), String> {
     let folder = copies(app).ok_or("There is no place for it.")?;
     fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
     tidy(&folder, MOST_COPIES);
-    let half = folder.join(format!(".{key}-{}.mov", std::process::id()));
+    let kind = kind(video);
+    let half = folder.join(format!(".{key}-{}.{kind}", std::process::id()));
     let _ = fs::remove_file(&half);
-    let made = autoreleasepool(|_| copy(video, &half, &folder)).and_then(|()| fs::rename(&half, folder.join(format!("{key}.mov"))).map_err(|error| error.to_string()));
+    let made = copy(video, &half, &folder).and_then(|()| fs::rename(&half, folder.join(format!("{key}.{kind}"))).map_err(|error| error.to_string()));
     if made.is_err() {
         let _ = fs::remove_file(&half);
     }
@@ -167,168 +185,6 @@ fn tidy(folder: &Path, most: u64) {
             let _ = fs::remove_file(path);
             total -= size;
         }
-    }
-}
-
-fn room_on(folder: &Path) -> u64 {
-    // SAFETY: only reads what is known about a disk.
-    unsafe {
-        let about = NSFileManager::defaultManager().attributesOfFileSystemForPath_error(&NSString::from_str(&folder.to_string_lossy()));
-        about.ok().and_then(|about| about.objectForKey(NSFileSystemFreeSize)?.downcast::<NSNumber>().ok()).map_or(0, |size| size.as_u64())
-    }
-}
-
-fn copy(video: &Path, target: &Path, folder: &Path) -> Result<(), String> {
-    let source = asset(video);
-    // SAFETY: plain calls into AVFoundation on objects that this function owns. The constants exist
-    // on every version of macOS that Overshoot runs on.
-    unsafe {
-        #[allow(deprecated)] // The replacement only adds waiting for files on the internet.
-        let first = |kind| source.tracksWithMediaType(kind).firstObject();
-        let film = first(AVMediaTypeVideo.expect("part of macOS")).ok_or("There is no picture in this file.")?;
-        let has = |what: Option<&'static objc2_av_foundation::AVMediaCharacteristic>| what.is_some_and(|what| film.hasMediaCharacteristic(what));
-        if has(AVMediaCharacteristicContainsHDRVideo) || has(AVMediaCharacteristicUsesWideGamutColorSpace) || has(AVMediaCharacteristicContainsAlphaChannel) {
-            return Err("A copy would lose some of its colours.".into());
-        }
-        let (size, fps, length) = (film.naturalSize(), f64::from(film.nominalFrameRate()).clamp(1.0, 120.0), source.duration());
-        if size.width.max(size.height) > 4096.0 || size.width.min(size.height) > 2304.0 {
-            return Err("It is too large for H.264.".into());
-        }
-        let bits = (size.width * size.height * fps * 0.15).max(2_000_000.0);
-        // Sound is kept as it is, at 1.5 million bits for a second.
-        let expected = ((bits + 1_536_000.0) / 8.0 * length.seconds()) as u64;
-        if expected > MOST_COPIES / 2 || room_on(folder) < expected + SPARE {
-            return Err("There is not enough room on the disk.".into());
-        }
-
-        let reader = AVAssetReader::assetReaderWithAsset_error(&source).map_err(|error| said(Some(error)))?;
-        let read = |track: &AVAssetTrack, how: &crate::media::Settings| {
-            let output = AVAssetReaderTrackOutput::assetReaderTrackOutputWithTrack_outputSettings(track, Some(how));
-            output.setAlwaysCopiesSampleData(false);
-            reader.addOutput(&output);
-            output
-        };
-        let pictures = read(&film, &settings(&[(name(kCVPixelBufferPixelFormatTypeKey), number(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange))]));
-        let plain = plain_sound();
-        let plain: Vec<_> = plain.iter().map(|(key, value)| (&**key, number(*value))).collect();
-        let plain = settings(&plain);
-        let voice = first(AVMediaTypeAudio.expect("part of macOS")).map(|track| read(&track, &plain));
-
-        let text = |text: Option<&'static NSString>| text.expect("part of macOS");
-        let how = settings(&[
-            (text(AVVideoAverageBitRateKey), number(bits as i64)),
-            (text(AVVideoMaxKeyFrameIntervalDurationKey), any(NSNumber::new_f64(STEP))),
-            (text(AVVideoAllowFrameReorderingKey), any(NSNumber::new_bool(false))),
-        ]);
-        let look = settings(&[
-            (text(AVVideoCodecKey), any(objc2::Message::retain(text(AVVideoCodecTypeH264)))),
-            (text(AVVideoWidthKey), number(size.width as i64)),
-            (text(AVVideoHeightKey), number(size.height as i64)),
-            (text(AVVideoCompressionPropertiesKey), any(how)),
-        ]);
-        let writer = AVAssetWriter::assetWriterWithURL_fileType_error(&address(target), AVFileTypeQuickTimeMovie.expect("part of macOS")).map_err(|error| said(Some(error)))?;
-        let screen = AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(AVMediaTypeVideo.expect("part of macOS"), Some(&look));
-        // Phone videos lie on their side, and say so.
-        screen.setTransform(film.preferredTransform());
-        screen.setMediaTimeScale(film.naturalTimeScale());
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor::assetWriterInputPixelBufferAdaptorWithAssetWriterInput_sourcePixelBufferAttributes(&screen, None);
-        writer.addInput(&screen);
-        let speaker = voice.as_ref().map(|_| {
-            let input = AVAssetWriterInput::assetWriterInputWithMediaType_outputSettings(AVMediaTypeAudio.expect("part of macOS"), Some(&plain));
-            writer.addInput(&input);
-            input
-        });
-        if !reader.startReading() {
-            return Err(said(reader.error()));
-        }
-        if !writer.startWriting() {
-            return Err(said(writer.error()));
-        }
-        writer.startSessionAtSourceTime(kCMTimeZero);
-
-        let mut sound = voice.as_ref().zip(speaker.as_ref());
-        let mut held: Option<Retained<CMSampleBuffer>> = None;
-        // Sound goes a second ahead. The writer waits for whichever of the two is behind.
-        let mut hear = |until: f64| -> Result<(), String> {
-            while let Some((output, input)) = sound {
-                let Some(piece) = held.take().or_else(|| output.copyNextSampleBuffer()) else {
-                    input.markAsFinished();
-                    sound = None;
-                    break;
-                };
-                if piece.output_presentation_time_stamp().seconds() > until {
-                    held = Some(piece);
-                    break;
-                }
-                wait(&writer, input)?;
-                if !input.appendSampleBuffer(&piece) {
-                    return Err(said(writer.error()));
-                }
-            }
-            Ok(())
-        };
-        let mut count = 0;
-        loop {
-            let more = autoreleasepool(|_| -> Result<bool, String> {
-                let Some(sample) = pictures.copyNextSampleBuffer() else { return Ok(false) };
-                let Some(picture) = sample.image_buffer() else { return Ok(true) };
-                let time = sample.output_presentation_time_stamp();
-                let time = if time.seconds() < 0.0 { kCMTimeZero } else { time };
-                hear(time.seconds() + 1.0)?;
-                wait(&writer, &screen)?;
-                if !adaptor.appendPixelBuffer_withPresentationTime(&picture, time) {
-                    return Err(said(writer.error()));
-                }
-                count += 1;
-                Ok(true)
-            })?;
-            if !more {
-                break;
-            }
-        }
-        hear(f64::INFINITY)?;
-        if let Some(error) = reader.error() {
-            return Err(said(Some(error)));
-        }
-        if count == 0 {
-            return Err("There is no picture in this file.".into());
-        }
-        screen.markAsFinished();
-        writer.endSessionAtSourceTime(length);
-        finish(&writer)
-    }
-}
-
-/// Sound without any compression: that never moves it, and every Mac plays it.
-fn plain_sound() -> Vec<(Retained<NSString>, i64)> {
-    let kind = i64::from(u32::from_be_bytes(*b"lpcm"));
-    [("AVFormatIDKey", kind), ("AVSampleRateKey", sound::RATE as i64), ("AVNumberOfChannelsKey", 2), ("AVLinearPCMBitDepthKey", 16), ("AVLinearPCMIsFloatKey", 0), ("AVLinearPCMIsBigEndianKey", 0), ("AVLinearPCMIsNonInterleaved", 0)]
-        .into_iter()
-        .map(|(key, value)| (NSString::from_str(key), value))
-        .collect()
-}
-
-fn wait(writer: &AVAssetWriter, input: &AVAssetWriterInput) -> Result<(), String> {
-    let start = Instant::now();
-    // SAFETY: only reads properties.
-    while !unsafe { input.isReadyForMoreMediaData() } {
-        if unsafe { writer.status() } != AVAssetWriterStatus::Writing || start.elapsed() > Duration::from_secs(60) {
-            return Err(said(unsafe { writer.error() }));
-        }
-        std::thread::sleep(Duration::from_millis(1));
-    }
-    Ok(())
-}
-
-fn finish(writer: &AVAssetWriter) -> Result<(), String> {
-    let (done, wait) = channel();
-    // SAFETY: everything has been added, and nothing is added after this.
-    unsafe {
-        writer.finishWritingWithCompletionHandler(&RcBlock::new(move || {
-            let _ = done.send(());
-        }));
-        wait.recv_timeout(Duration::from_secs(300)).map_err(|_| "It could not be finished.")?;
-        if writer.status() == AVAssetWriterStatus::Completed { Ok(()) } else { Err(said(writer.error())) }
     }
 }
 

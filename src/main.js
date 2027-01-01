@@ -4,6 +4,7 @@
 import * as editor from './editor.js';
 import { goHome, openAnything, pickProject } from './home.js';
 import { bringIn, render as renderLibrary } from './library.js';
+import { isWindows, say } from './platform.js';
 import * as preview from './preview.js';
 import { isVideo, nameOf, onFiles, project } from './project.js';
 import { askRender, onReady } from './rendering.js';
@@ -42,7 +43,7 @@ register('edit', {
 onFiles((changed) => void editor.filesChanged(changed));
 
 onReady(({ path, file }) => {
-  if (!isVideo(file)) return toast(`${nameOf(file)} is ready.`, () => invoke('reveal_file', { path: file }).catch(toast), 'Show in Finder');
+  if (!isVideo(file)) return toast(`${nameOf(file)} is ready.`, () => invoke('reveal_file', { path: file }).catch(toast), say`Show in Finder`);
   // In Review the newest render opens by itself.
   if (viewNow() !== 'review') toast(`${nameOf(file)} is ready.`, () => reviewer.openVideo(path), 'Review it');
 });
@@ -54,7 +55,7 @@ for (const tab of document.querySelectorAll('#tabs button')) tab.onclick = () =>
 
 $('project').onclick = () =>
   menu($('project'), [
-    { label: 'Show in Finder', act: () => invoke('reveal_file', { path: null }).catch(toast) },
+    { label: say`Show in Finder`, act: () => invoke('reveal_file', { path: null }).catch(toast) },
     { label: 'Copy message for AI agent', act: () => editor.copyForAgent('Then tell me what you see, and wait for what I want to change.').catch(toast) },
     null,
     { label: 'New or open project…', keys: '⇧⌘O', act: () => pickProject().catch(toast) },
@@ -109,7 +110,9 @@ const MENU = {
   ...Object.fromEntries(TABS.map((tab) => [tab, inProject(() => show(tab))])),
 };
 
-event.listen('menu', async ({ payload }) => {
+event.listen('menu', ({ payload }) => fromMenu(payload));
+
+async function fromMenu(payload) {
   const openDialog = document.querySelector('dialog[open]');
   if (payload === 'check-updates' || payload === 'update-settings') {
     if (openDialog && openDialog.id !== 'updates-settings') openDialog.close();
@@ -123,7 +126,19 @@ event.listen('menu', async ({ payload }) => {
   } catch (error) {
     toast(error);
   }
-});
+}
+
+// On a Mac the menu hears its keys itself. Here the browser gets them first.
+const WINDOWS_KEYS = { o: 'open', O: 'open-project', s: 'save', r: 'render', W: 'close', z: 'undo', Z: 'redo', y: 'redo', 1: 'script', 2: 'edit', 3: 'review' };
+if (isWindows) {
+  addEventListener('keydown', (key) => {
+    const name = WINDOWS_KEYS[key.shiftKey ? key.key.toUpperCase() : key.key.toLowerCase()];
+    if (!name || !key.metaKey || key.ctrlKey || key.altKey || key.defaultPrevented) return;
+    if ((name === 'undo' || name === 'redo') && isTyping()) return; // the browser does it
+    key.preventDefault();
+    if (!key.repeat || name === 'undo' || name === 'redo') void fromMenu(name);
+  });
+}
 
 /* Files that are dropped on the window */
 
@@ -140,7 +155,9 @@ webview.getCurrentWebview().onDragDropEvent(async ({ payload }) => {
     const isFolder = paths.length === 1 && (await invoke('look_at', { path: first }).then(({ kind }) => kind !== 'file', () => false));
     if (isFolder || viewNow() === 'home') return await openAnything(first);
     if (viewNow() === 'review') return await reviewer.openVideo(first);
-    const spot = { clientX: position.x, clientY: position.y }; // in points, although Tauri calls them physical pixels
+    // On a Mac these are points, although Tauri calls them physical pixels.
+    const scale = isWindows ? devicePixelRatio : 1;
+    const spot = { clientX: position.x / scale, clientY: position.y / scale };
     const at = viewNow() === 'edit' ? stage.pointAt(spot) : null;
     const time = viewNow() === 'edit' ? dropAt(spot)?.time : undefined;
     await bringIn(paths, at ? { at } : time !== undefined ? { start: time } : null);

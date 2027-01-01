@@ -3,8 +3,9 @@
 
 import { grab, takePictures, thumbnail } from './camera.js';
 import { drawMark } from './marks.js';
+import { say } from './platform.js';
 import { Player } from './player.js';
-import { frameOf, holdPictures, inLine, nameOf, onFiles, onPreview, project, refreshFiles, renders } from './project.js';
+import { copyOf, frameOf, holdPictures, inLine, nameOf, onFiles, onPreview, project, refreshFiles, renders } from './project.js';
 import { agentMessage, clock, isStretch, rate, reviewMarkdown } from './review.js';
 import { register, show, viewNow } from './shell.js';
 import { $, ask, handOver, invoke, make, menu, placeBeside, toast } from './ui.js';
@@ -49,6 +50,12 @@ export async function openVideo(path) {
     state.video = null;
     showWork('loading');
     void show('review');
+    if (opened.waiting) {
+      toast(`Making a copy of ${opened.name} that plays here. This can take a while.`);
+      await copyOf(opened.path);
+      if (turn !== opening) return;
+      opened.url += '/preview';
+    }
     const video = await loadVideo(opened);
     if (turn !== opening) return;
     const answer = opened.changed ? await askAboutChange(opened.comments.length) : 'yes';
@@ -84,7 +91,7 @@ async function loadVideo({ name, path, url, frames }) {
   const element = $('video');
   await new Promise((loaded, failed) => {
     element.onloadeddata = loaded;
-    element.onerror = () => failed(new Error(`This Mac can’t play “${name}”. Export it as H.264, HEVC or ProRes and try again.`));
+    element.onerror = () => failed(new Error(say`This Mac can’t play “${name}”. Export it as H.264, HEVC or ProRes and try again.`));
     element.src = url;
   });
   // Without a frame table, step through the video at 30 frames per second.
@@ -601,10 +608,10 @@ function renderRenders() {
       button.addEventListener('contextmenu', (event) => {
         event.preventDefault();
         menu({ x: event.clientX, y: event.clientY }, [
-          { label: 'Show in Finder', act: () => invoke('reveal_file', { path: file.path }).catch(toast) },
+          { label: say`Show in Finder`, act: () => invoke('reveal_file', { path: file.path }).catch(toast) },
           { label: 'Play in its own app', act: () => invoke('open_file', { path: file.path }).catch(toast) },
           null,
-          { label: 'Move to Bin', danger: true, act: () => bin(file).catch(toast) },
+          { label: say`Move to Bin`, danger: true, act: () => bin(file).catch(toast) },
         ]);
       });
       return make('li', {}, button);
@@ -620,7 +627,7 @@ function age(modified) {
 }
 
 async function bin(file) {
-  const answer = await ask({ title: `Move ${nameOf(file.path)} to the Bin?`, text: 'You can take it out of the Bin again in Finder, or render the video once more.', yes: 'Move to Bin', no: 'Keep it' });
+  const answer = await ask({ title: say`Move ${nameOf(file.path)} to the Bin?`, text: say`You can take it out of the Bin again in Finder, or render the video once more.`, yes: say`Move to Bin`, no: 'Keep it' });
   if (answer !== 'yes') return;
   const wasOpen = state.video?.path === `${project.path}/${file.path}`;
   if (wasOpen) close();

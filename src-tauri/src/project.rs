@@ -1,18 +1,16 @@
 //! A project is one folder with everything a video needs. This side lists, reads and writes its
 //! files, tells the window when someone else changes them, and touches nothing outside the folder.
 
+use crate::os::{self, is_file_name, is_same, real, rename, shown, slashed};
 use crate::sort::{self, Move};
 use crate::{data_dir, explain};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
-use objc2_foundation::{NSFileManager, NSString, NSURL};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, ErrorKind};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, UNIX_EPOCH};
@@ -66,7 +64,7 @@ impl Workspace {
     }
 
     pub fn holds(&self, path: &Path) -> bool {
-        self.root().is_ok_and(|root| path.canonicalize().is_ok_and(|path| path.starts_with(root)))
+        self.root().is_ok_and(|root| real(path).is_ok_and(|path| path.starts_with(root)))
     }
 }
 
@@ -75,12 +73,12 @@ impl Workspace {
 pub fn place(root: &Path, inside: &str) -> Result<PathBuf, String> {
     let refused = || format!("“{inside}” is not in the project folder.");
     let relative = Path::new(inside);
-    if inside.is_empty() || !relative.components().all(|part| matches!(part, Component::Normal(_))) {
+    if inside.is_empty() || !relative.components().all(|part| matches!(part, Component::Normal(name) if is_file_name(&name.to_string_lossy()))) {
         return Err(refused());
     }
     let full = root.join(relative);
     let known = full.ancestors().find(|part| part.symlink_metadata().is_ok()).ok_or_else(refused)?;
-    match known.canonicalize() {
+    match real(known) {
         Ok(real) if real.starts_with(root) => Ok(full),
         _ => Err(refused()),
     }
@@ -186,7 +184,8 @@ fn is_composition(path: &Path, size: u64) -> bool {
 /// A path as the window knows it. "Render/a.mp4" and "render/a.mp4" are the same file on most Macs,
 /// so the folders of a project go by their own name, however somebody wrote it.
 pub fn relative(root: &Path, path: &Path) -> String {
-    let inside = path.strip_prefix(root).unwrap_or(path).to_string_lossy().into_owned();
+    let inside = path.strip_prefix(root).unwrap_or(path);
+    let inside = slashed(inside);
     for folder in FOLDERS.iter().copied().chain(["assets"]) {
         let Some((start, rest)) = inside.split_at_checked(folder.len()) else { continue };
         if !start.eq_ignore_ascii_case(folder) || !(rest.is_empty() || rest.starts_with('/')) {
@@ -200,11 +199,6 @@ pub fn relative(root: &Path, path: &Path) -> String {
     inside
 }
 
-fn is_same(a: &Path, b: &Path) -> bool {
-    let number = |path: &Path| fs::metadata(path).ok().map(|info| (info.dev(), info.ino()));
-    number(a).is_some() && number(a) == number(b)
-}
-
 /// Written to a second file first, so nobody ever reads half a file.
 pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(folder) = path.parent() {
@@ -216,7 +210,7 @@ pub fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Ok(info) = fs::metadata(path) {
         let _ = fs::set_permissions(&half, info.permissions());
     }
-    fs::rename(half, path)
+    rename(&half, path)
 }
 
 /// `logo.png`, or `logo-2.png` when that name is taken.
@@ -290,9 +284,8 @@ pub fn look_at(path: PathBuf) -> Result<Look, String> {
 
 /// A project needs a folder of its own. In these places it would mix with everything else.
 fn too_wide(path: &Path) -> Option<String> {
-    let home = std::env::var_os("HOME").map(PathBuf::from)?;
-    let shared = ["", "Desktop", "Documents", "Downloads", "Movies", "Pictures", "Music", "Library"].iter().any(|name| path == home.join(name));
-    let disk = path.parent().is_none() || path.parent() == Some(Path::new("/Volumes")) || path.parent() == Some(Path::new("/"));
+    let shared = os::home().is_some_and(|(home, names)| names.iter().any(|name| path == if name.is_empty() { home.clone() } else { home.join(name) }));
+    let disk = os::is_disk(path);
     (shared || disk).then(|| "A project needs a folder of its own. Make a new folder in there and choose that one.".into())
 }
 
@@ -304,7 +297,7 @@ pub fn create_project(path: PathBuf, files: Vec<(String, String)>, moves: Vec<Mo
         return Err(reason);
     }
     let fail = |error: io::Error| format!("The project could not be made. {}", explain(&error));
-    let root = path.canonicalize().map_err(fail)?;
+    let root = real(&path).map_err(fail)?;
     for folder in usual_folders() {
         fs::create_dir_all(root.join(folder)).map_err(fail)?;
     }
@@ -327,7 +320,7 @@ pub fn undo_sort(workspace: State<'_, Workspace>) -> Result<usize, String> {
 #[tauri::command(async)]
 pub fn open_project(path: PathBuf, app: AppHandle, workspace: State<'_, Workspace>) -> Result<Project, String> {
     let fail = |error: &io::Error| format!("Can’t open this project. {}", explain(error));
-    let root = path.canonicalize().map_err(|error| fail(&error))?;
+    let root = real(&path).map_err(|error| fail(&error))?;
     let settings = settings(&root)?;
     for folder in usual_folders() {
         // On a disk that can't be written to, the project can still be looked at.
@@ -341,10 +334,10 @@ pub fn open_project(path: PathBuf, app: AppHandle, workspace: State<'_, Workspac
     let name = settings.get("name").and_then(Value::as_str).unwrap_or("Project").to_owned();
     let mut recent = recents(&app);
     recent.retain(|one| one.path != root);
-    recent.insert(0, Recent { path: root.clone(), name });
+    recent.insert(0, Recent { path: shown(&root), name });
     recent.truncate(12);
     remember(&app, &root, &recent);
-    Ok(Project { settings_path: settings_at(&root).unwrap_or(SETTINGS), path: root, settings, files })
+    Ok(Project { settings_path: settings_at(&root).unwrap_or(SETTINGS), path: shown(&root), settings, files })
 }
 
 /// Where the settings of this project are, when it is one.
@@ -367,12 +360,7 @@ fn furnish(root: &Path) -> io::Result<()> {
     fs::create_dir_all(&corner)?;
     // Git keeps the settings, and nothing else in here.
     fs::write(corner.join(".gitignore"), "*\n!.gitignore\n!overshoot.json\n")?;
-    let app = std::env::current_exe()?;
-    let quoted = app.to_string_lossy().replace('\'', r"'\''");
-    let script = format!("#!/bin/sh\n# Lets an AI agent look at this project and render it. Overshoot writes this file.\nexec '{quoted}' \"$@\" --project \"$(cd \"$(dirname \"$0\")/..\" && pwd)\"\n");
-    let file = corner.join("cli");
-    fs::write(&file, script)?;
-    fs::set_permissions(file, fs::Permissions::from_mode(0o755))
+    os::write_command(&corner, &std::env::current_exe()?)
 }
 
 /// Nothing is open after this, also no video, so the next start shows the first screen.
@@ -505,7 +493,7 @@ pub fn import_files(paths: Vec<PathBuf>, workspace: State<'_, Workspace>) -> Res
         }
         let kind = Kind::of(&path);
         let file = if workspace.holds(&path) {
-            path.canonicalize().map_err(fail)?
+            real(&path).map_err(fail)?
         } else {
             let folder = root.join(kind.folder().unwrap_or("assets"));
             let same = folder.join(&name);
@@ -544,14 +532,14 @@ pub fn rename_file(path: String, name: String, workspace: State<'_, Workspace>) 
     let from = workspace.place(&path)?;
     let folder = from.parent().ok_or("This file has no folder.")?;
     let to = place(&workspace.root()?, &relative(&workspace.root()?, &folder.join(&name)))?;
-    if name.contains('/') || name.starts_with('.') {
+    if !is_file_name(&name) || name.starts_with('.') {
         return Err("This name can’t be used for a file.".into());
     }
     // On most Macs "Logo.png" and "logo.png" are the same file, and changing only that is fine.
-    if to.exists() && to.canonicalize().ok() != from.canonicalize().ok() {
+    if to.exists() && real(&to).ok() != real(&from).ok() {
         return Err(format!("There is already a file called “{name}”."));
     }
-    fs::rename(&from, &to).map_err(|error| explain(&error))?;
+    rename(&from, &to).map_err(|error| explain(&error))?;
     Ok(relative(&workspace.root()?, &to))
 }
 
@@ -559,32 +547,25 @@ pub fn rename_file(path: String, name: String, workspace: State<'_, Workspace>) 
 #[tauri::command(async)]
 pub fn trash_file(path: String, workspace: State<'_, Workspace>) -> Result<(), String> {
     let file = workspace.place(&path)?;
-    let url = NSURL::fileURLWithPath(&NSString::from_str(&file.to_string_lossy()));
-    NSFileManager::defaultManager().trashItemAtURL_resultingItemURL_error(&url, None).map_err(|error| error.localizedDescription().to_string())
+    os::trash(&file)
 }
 
 #[tauri::command(async)]
 pub fn reveal_file(path: Option<String>, workspace: State<'_, Workspace>) -> Result<(), String> {
-    let mut open = Command::new("/usr/bin/open");
     match path {
-        Some(path) => open.arg("-R").arg(workspace.place(&path)?),
-        None => open.arg(workspace.root()?),
-    };
-    open.status().map_err(|error| explain(&error))?;
-    Ok(())
+        Some(path) => os::reveal(&workspace.place(&path)?),
+        None => os::open(&workspace.root()?, false),
+    }
+    .map_err(|error| explain(&error))
 }
 
-/// In the app the Mac uses for this kind of file. Code goes to a text editor, never to a browser or
+/// In the app the computer uses for this kind of file. Code goes to a text editor, never to a browser or
 /// anything that would run it.
 #[tauri::command(async)]
 pub fn open_file(path: String, workspace: State<'_, Workspace>) -> Result<(), String> {
     let file = workspace.place(&path)?;
-    let mut open = Command::new("/usr/bin/open");
-    if matches!(Kind::of(&file), Kind::Composition | Kind::Code | Kind::Other) {
-        open.arg("-t");
-    }
-    open.arg(file).status().map_err(|error| explain(&error))?;
-    Ok(())
+    let as_text = matches!(Kind::of(&file), Kind::Composition | Kind::Code | Kind::Other);
+    os::open(&file, as_text).map_err(|error| explain(&error))
 }
 
 #[cfg(test)]
@@ -599,7 +580,7 @@ pub mod tests {
             let path = std::env::temp_dir().join(format!("overshoot-project-{}-{name}", std::process::id()));
             let _ = fs::remove_dir_all(&path);
             fs::create_dir_all(&path).unwrap();
-            Self(path.canonicalize().unwrap())
+            Self(real(&path).unwrap())
         }
         pub fn put(&self, inside: &str, content: impl AsRef<[u8]>) {
             let file = self.0.join(inside);
@@ -623,12 +604,24 @@ pub mod tests {
         let outside = Room::new("outside");
         outside.put("secret.txt", "x");
         room.put("assets/logo.png", "x");
-        std::os::unix::fs::symlink(&outside.0, room.0.join("link")).unwrap();
-        std::os::unix::fs::symlink(outside.0.join("later.txt"), room.0.join("dangling")).unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&outside.0, room.0.join("link")).unwrap();
+            std::os::unix::fs::symlink(outside.0.join("later.txt"), room.0.join("dangling")).unwrap();
+        }
+        // Anybody may make a junction on Windows. A link needs an administrator.
+        #[cfg(windows)]
+        {
+            let made = os::quiet("cmd").args(["/c", "mklink", "/J"]).arg(room.0.join("link")).arg(&outside.0).output().unwrap();
+            assert!(made.status.success());
+            for bad in ["C:/Windows/win.ini", "C:x", "assets/logo.png:hidden", "assets\\..\\..\\x", "nul", "assets/CON.png"] {
+                assert!(place(&room.0, bad).is_err(), "{bad}");
+            }
+        }
         for good in ["assets/logo.png", "assets/new.png", "new/deep/file.txt"] {
             assert_eq!(place(&room.0, good).unwrap(), room.0.join(good));
         }
-        for bad in ["", "..", "../x", "assets/../../x", "/etc/passwd", "./x", "link/secret.txt", "link/new.txt", "dangling"] {
+        for bad in ["", "..", "../x", "assets/../../x", "/etc/passwd", "./x", "link/secret.txt", "link/new.txt"].into_iter().chain(cfg!(unix).then_some("dangling")) {
             assert!(place(&room.0, bad).is_err(), "{bad}");
         }
     }
@@ -700,12 +693,13 @@ pub mod tests {
 
     #[test]
     fn whole_disks_and_shared_folders_are_not_projects() {
-        let home = PathBuf::from(std::env::var("HOME").unwrap());
-        for wide in [PathBuf::from("/"), PathBuf::from("/Volumes/Disk"), home.clone(), home.join("Desktop"), home.join("Documents")] {
+        let (home, _) = os::home().unwrap();
+        let disks = if cfg!(windows) { ["C:/", "D:\\"] } else { ["/", "/Volumes/Disk"] }.map(PathBuf::from);
+        for wide in disks.into_iter().chain([ home.clone(), home.join("Desktop"), home.join("Documents")]) {
             assert!(too_wide(&wide).is_some(), "{}", wide.display());
         }
         assert!(too_wide(&home.join("Desktop/My video")).is_none());
-        assert!(too_wide(Path::new("/Volumes/Disk/Videos")).is_none());
+        assert!(too_wide(Path::new(if cfg!(windows) { "D:/Videos" } else { "/Volumes/Disk/Videos" })).is_none());
     }
 
     #[test]
@@ -713,7 +707,10 @@ pub mod tests {
         let room = Room::new("furnish");
         furnish(&room.0).unwrap();
         let file = room.0.join(".overshoot/cli");
-        assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o755);
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(&file).unwrap().permissions()) & 0o777, 0o755);
+        #[cfg(windows)]
+        assert!(fs::read_to_string(room.0.join(".overshoot/cli.cmd")).unwrap().contains("--project"));
         assert!(fs::read_to_string(file).unwrap().contains("--project"));
         assert!(room.all().is_empty(), "it does not show in the project");
     }

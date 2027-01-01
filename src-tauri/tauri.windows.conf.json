@@ -1,0 +1,53 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "com.overshoot.windows",
+  "app": {
+    "windows": [
+      {
+        "title": "Overshoot",
+        "width": 1320,
+        "height": 860,
+        "minWidth": 960,
+        "minHeight": 640,
+        "theme": "Dark",
+        "backgroundColor": "#1b1b1b"
+      }
+    ],
+    "security": {
+      "csp": {
+        "style-src": "'self' http://project.localhost",
+        "img-src": "'self' blob: data: http://project.localhost",
+        "media-src": "http://video.localhost http://project.localhost",
+        "font-src": "'self' http://project.localhost",
+        "frame-src": "http://project.localhost"
+      }
+    }
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "ffmpeg/ffmpeg.exe": "ffmpeg/ffmpeg.exe",
+      "ffmpeg/ffprobe.exe": "ffmpeg/ffprobe.exe",
+      "ffmpeg/LICENSE": "ffmpeg/LICENSE",
+      "ffmpeg/README.txt": "ffmpeg/README.txt"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}

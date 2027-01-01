@@ -1,6 +1,7 @@
 // The composition on the stage of the editor. It lives in a frame of its own, because it runs
 // scripts that Overshoot did not write. This side sends it changes and asks it where things are.
 
+import { site } from './platform.js';
 import { annotate, difference } from './source.js';
 import { invoke, make } from './ui.js';
 
@@ -10,7 +11,7 @@ const PATIENCE = 30_000;
 const within = (time, answer) => Promise.race([answer, new Promise((_, failed) => setTimeout(failed, time, new Error('The page does not answer.')))]);
 
 /** The address of a file in the project. */
-export const address = (path, extra = '') => `project://localhost/${path.split('/').map(encodeURIComponent).join('/')}${extra}`;
+export const address = (path, extra = '') => `${site('project')}/${path.split('/').map(encodeURIComponent).join('/')}${extra}`;
 
 /** Resolves when the window has shown what changed until now. A hidden window doesn't draw, so not
  *  longer than a moment. */

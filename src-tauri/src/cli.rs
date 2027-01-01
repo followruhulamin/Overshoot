@@ -2,6 +2,7 @@
 //! render. Every project has a small script, `.overshoot/cli`, that starts Overshoot this way.
 
 use crate::encode::Format;
+use crate::os::{real, slashed};
 use crate::project::{list, place, settings, Kind, Workspace, CORNER};
 use crate::render::{self, Order};
 use crate::{blender, elsewhere, explain};
@@ -69,7 +70,7 @@ pub fn asked(args: impl IntoIterator<Item = String>) -> Option<Result<Job, Strin
     }
     let root = options.iter().find(|(name, _)| name == "project")?.1.clone();
     options.retain(|(name, _)| name != "project");
-    let root = match PathBuf::from(&root).canonicalize() {
+    let root = match real(Path::new(&root)) {
         Ok(root) => root,
         Err(error) => return Some(Err(format!("{root}: {}", explain(&error)))),
     };
@@ -94,7 +95,7 @@ fn read(root: &Path, words: Vec<String>, options: &[(String, String)]) -> Result
     let inside = |word: &String| {
         let path = Path::new(word);
         let path = path.strip_prefix(root).unwrap_or(path);
-        path.strip_prefix("./").unwrap_or(path).to_string_lossy().into_owned()
+        slashed(path.strip_prefix("./").unwrap_or(path))
     };
     let mut rest = words.iter().skip(1);
     match words.first().map(String::as_str) {
@@ -375,22 +376,12 @@ mod tests {
         let rgba: Vec<u8> = (0..width * height).flat_map(|at| [(at * 7) as u8, (at / width * 9) as u8, 200, 255]).collect();
         let picture = Picture { width, height, rgba: rgba.clone() };
         let room = Room::new("png");
-        room.put("a.png", png(&picture));
-        // macOS reads the file and writes the pixels without any packing.
-        let sips = std::process::Command::new("/usr/bin/sips").args(["-s", "format", "bmp"]).arg(room.0.join("a.png")).arg("--out").arg(room.0.join("a.bmp")).output().unwrap();
-        assert!(sips.status.success(), "{}", String::from_utf8_lossy(&sips.stderr));
-        let bmp = fs::read(room.0.join("a.bmp")).unwrap();
-        let number = |at: usize| i32::from_le_bytes(bmp[at..at + 4].try_into().unwrap());
-        assert_eq!((number(18) as usize, number(22).unsigned_abs() as usize), (width, height));
-        let (start, bytes, upwards) = (number(10) as usize, usize::from(bmp[28]) / 8, number(22) > 0);
-        let stride = (width * bytes).div_ceil(4) * 4;
-        for y in 0..height {
-            for x in 0..width {
-                let at = start + if upwards { height - 1 - y } else { y } * stride + x * bytes;
-                let wanted = &rgba[(y * width + x) * 4..][..3];
-                assert_eq!([bmp[at + 2], bmp[at + 1], bmp[at]], wanted, "{x}, {y}");
-            }
-        }
+        room.put("a.png", super::png(&picture));
+        let mut file = ::png::Decoder::new(io::BufReader::new(fs::File::open(room.0.join("a.png")).unwrap())).read_info().unwrap();
+        let mut again = vec![0; file.output_buffer_size().unwrap()];
+        let info = file.next_frame(&mut again).unwrap();
+        assert_eq!((info.width as usize, info.height as usize), (width, height));
+        assert!(again == rgba);
     }
 
     #[test]

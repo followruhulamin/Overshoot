@@ -25,7 +25,7 @@ Release builds know none of these.
 
 ## Windows
 
-`.github/workflows/windows.yml` does all of the above on a PC of GitHub, makes the installer, installs it, and renders with what was installed. It runs by hand (Actions › Windows › Run workflow), and keeps the installer with the run. To work on it on a PC: `scripts/ffmpeg-windows.ps1`, `npm ci`, `npx tauri dev`.
+`.github/workflows/windows.yml` does all of the above on a PC of GitHub, makes the installer, installs it, and renders with what was installed. It runs on every push to `main` that changes more than Markdown files, or by hand (Actions › Windows › Run workflow), and keeps the installer with the run. To work on it on a PC: `scripts/ffmpeg-windows.ps1`, `npm ci`, `npx tauri dev`.
 
 A release for Windows alone may not be marked as the latest one: the Macs look there for their update.
 

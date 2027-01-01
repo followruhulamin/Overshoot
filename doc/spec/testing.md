@@ -21,6 +21,18 @@ OVERSHOOT_SCRIPT=test.js OVERSHOOT_DATA=/tmp/overshoot-test src-tauri/target/deb
 
 Release builds know none of these.
 
+`scripts/smoke.mjs <the app> [folder with ffmpeg]` renders a small project in every format and checks the number of frames, the colours and the sound. `scripts/window.js` is a script for `OVERSHOOT_SCRIPT` that goes through Edit and Review with that project. Put the path of it in the place of `PROJECT`.
+
+## Windows
+
+`.github/workflows/windows.yml` does all of the above on a PC of GitHub, makes the installer, installs it, and renders with what was installed. It runs by hand (Actions › Windows › Run workflow), and keeps the installer with the run. To work on it on a PC: `scripts/ffmpeg-windows.ps1`, `npm ci`, `npx tauri dev`.
+
+A release for Windows alone may not be marked as the latest one: the Macs look there for their update.
+
+```sh
+gh release create v0.5.0 Overshoot_0.5.0_x64-setup.exe --latest=false
+```
+
 After a change to `runtime/`, `capture.rs`, `footage.rs` or `encode.rs`, render something and count: the number of frames, the colour of a known pixel, the sharp edges of the picture, and the sound at a known moment.
 
 ## Known limits
@@ -35,3 +47,4 @@ After a change to `runtime/`, `capture.rs`, `footage.rs` or `encode.rs`, render 
 - What scripts move (GSAP, for example) can be seen and rendered, but not changed by hand. Neither can such layers be put in a precomp by the app.
 - The order in the timeline knows `z-index` only when it is in the `style` of the layer itself.
 - The app is not notarized by Apple, and there is no build for Intel Macs.
+- The Windows installer is not signed, so Windows warns about it. The app tells about a new version there, and opens the download. It can't install it by itself yet.

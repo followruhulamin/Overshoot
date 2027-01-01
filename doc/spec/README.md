@@ -14,7 +14,7 @@ What Overshoot is meant to do, and how. Read this before changing the app. When 
 
 ## What it is for
 
-Overshoot is a Mac app for motion design and video editing by hand, next to an AI agent.
+Overshoot is an app for Mac and Windows, for motion design and video editing by hand, next to an AI agent.
 
 1. **Small things take no conversation.** Changing a word, a font or a moment is one action in the app, never a request to an agent.
 2. **The agent works in the same files.** A project is a folder of plain HTML, Markdown and media. Somebody who points an agent at that folder has explained everything: `AGENTS.md` in it does the rest.

@@ -1,6 +1,6 @@
 # How it is built
 
-A [Tauri 2](https://tauri.app) app. The window is plain JavaScript modules, HTML and CSS without a build step. Everything that touches files, video or sound is Rust, with the frameworks that come with macOS. ffmpeg is not used.
+A [Tauri 2](https://tauri.app) app. The window is plain JavaScript modules, HTML and CSS without a build step. Everything that touches files, video or sound is Rust, with the frameworks that come with macOS. On Windows there is nothing like them that fits, so there it is ffmpeg, which comes with the installer.
 
 ## The window (`src/`)
 
@@ -21,12 +21,13 @@ A [Tauri 2](https://tauri.app) app. The window is plain JavaScript modules, HTML
 | `source.js` | Reads HTML with the place of every character, and makes small edits to it |
 | `layers.js`, `edits.js`, `motion.js`, `shapes.js`, `check.js` | What the text means: layers, changes, motion, shapes, mistakes |
 | `runtime/` | Runs inside every composition: `prelude.js` first, `runtime.js` shows a moment, `sound.js` plays the sound of the preview, `agent.js` is the hand of the editor, `render.js` is the page of a render |
+| `platform.js` | What is different on Windows: Ctrl for ⌘, the names of things, and the addresses of files |
 | `updater.js` | Updates |
 | `vendor/three/` | three.js |
 
 `source.js`, `layers.js`, `edits.js`, `motion.js`, `check.js`, `markdown.js`, `setup.js` and `review.js` use no screen and no files, so they are tested without the app.
 
-## The Mac side (`src-tauri/src/`)
+## The Rust side (`src-tauri/src/`)
 
 | File | Role |
 | --- | --- |
@@ -35,12 +36,17 @@ A [Tauri 2](https://tauri.app) app. The window is plain JavaScript modules, HTML
 | `serve.rs`, `stream.rs` | The address `project://`, and handing out files in pieces |
 | `render.rs`, `capture.rs`, `encode.rs`, `animate.rs` | A render: order, camera, video file, GIF and APNG |
 | `footage.rs`, `still.rs`, `frames.rs` | Exact frames, still pictures, and the frame times of a video |
-| `sound.rs`, `fonts.rs`, `media.rs` | Sound, fonts, shared parts |
+| `sound.rs`, `fonts.rs` | Sound and fonts |
 | `proxy.rs` | Copies of videos that are quick to jump around in |
 | `blender.rs` | Runs Blender |
 | `cli.rs`, `elsewhere.rs` | The commands for agents, and how far their renders are |
 | `review.rs` | Saved reviews and drafts |
 | `updater.rs` | Updates |
+| `mac/` | The parts of the above that talk to macOS |
+| `windows/` | The same parts for Windows: pictures of the page by way of WebView2, fonts, Explorer, paths |
+| `ffmpeg/` | Video and sound for Windows. Its tests also run on a Mac that has ffmpeg |
+
+The rest of the code calls `os::…` and doesn't know which of the two it gets. Something new in `mac/` needs a twin in `windows/`.
 
 ## An edit, from hand to file
 
@@ -61,7 +67,7 @@ When files change, the page only loads again if it asked for one of them (`is_us
 A project runs scripts that Overshoot didn't write.
 
 - Pages of a project have an address of their own (`project://`) and sit in a sandboxed frame. They can't reach the window, its commands, or another page.
-- Commands only listen to the window called `main`. The hidden camera window can't use any.
+- Commands only listen to the window called `main`. The hidden camera window can't use any. On Windows a page in a frame can send messages too, so there a command also looks at where a message comes from. The commands of Tauri itself (events, notifications) don't.
 - Every path is checked: nothing outside the project folder can be read or written, also not by way of a link. Files that start with a dot are never handed to a page.
 - The window has a strict content policy: no scripts from elsewhere and no inline code.
 - Scripts in `.blend` files stay off.
@@ -74,7 +80,10 @@ A project runs scripts that Overshoot didn't write.
 | The project folder | All work |
 | `~/Library/Application Support/com.overshoot.macos/` | `drafts/` with comments that are not saved as a review yet, the list of recent projects, what was open last, and update settings |
 | `~/Library/Caches/com.overshoot.macos/` | Quick copies of videos (at most 20 GB, and never when the disk is nearly full) and small pictures (at most 500 MB). Safe to delete |
+| `%APPDATA%\com.overshoot.windows\`, `%LOCALAPPDATA%\com.overshoot.windows\` | The same two on Windows |
 
 ## What it needs
 
 macOS 13 or newer. The release script builds for Apple silicon only. The window may use what Safari 16.4 knows, and nothing newer.
+
+Windows 10 or 11, 64-bit, with WebView2. That is part of Windows 11, and the installer gets it when it is missing.

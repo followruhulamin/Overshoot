@@ -34,6 +34,8 @@ So a render has whatever the page can show: 3D, blur, blending. Nobody has to al
 - **Speed** on an M4 Max, in a release build: 90 frames of 1080p with four videos in 2.4 seconds, 90 frames of 4K footage in 5.5 seconds.
 - The Mac stays awake while rendering. The screen has to stay on.
 
+On Windows the page is drawn by WebView2, the pictures are taken the way its developer tools do it, and ffmpeg decodes, encodes and packs. Frames, colours and sound come out the same. It is slower, because every picture goes through a PNG and H.264 is made by the processor.
+
 Mistakes in the page don't stop a render. They are listed when it is done.
 
 ## The command line, for agents

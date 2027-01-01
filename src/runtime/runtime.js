@@ -156,6 +156,8 @@ async function preview(video) {
 
 /** The files that something else stands in for, by their element. */
 const replaced = new WeakMap();
+/** The browser may already have said that it can't load one of these. That is no mistake. */
+const excused = new Set();
 
 /** The browser in Windows can't open every file. A page still needs to know how large and how long it
  *  is, so something of the same size and length takes its place. */
@@ -168,6 +170,7 @@ async function standIn(element) {
   const other = await fetch(`/__overshoot/stand-in?path=${encodeURIComponent(path)}`).then((answer) => (answer.ok ? answer.json() : null), () => null);
   if (!other) return;
   replaced.set(element, path);
+  excused.add(`<${element.localName}> could not load /${path}`);
   element.src = other;
 }
 
@@ -734,7 +737,7 @@ function sounds() {
   });
 }
 
-const problems = () => [...window.__overshootProblems, ...clips.flatMap(({ element }) => children.get(element)?.child.problems() ?? [])];
+const problems = () => [...window.__overshootProblems.filter((text) => !excused.has(text)), ...clips.flatMap(({ element }) => children.get(element)?.child.problems() ?? [])];
 
 window.__overshoot = {
   exact,

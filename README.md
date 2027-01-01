@@ -2,7 +2,7 @@
 
 **Change the font yourself. Let your AI agent do the rest.**
 
-Overshoot is a Mac app for motion design and video editing, made to work next to an AI agent such as Claude or Codex. You both work in the same project folder. The agent builds the scenes. You change words, fonts, colours, shapes and timing by hand, right on the picture, and point at whatever still needs fixing.
+Overshoot is an app for Mac and Windows, for motion design and video editing, made to work next to an AI agent such as Claude or Codex. You both work in the same project folder. The agent builds the scenes. You change words, fonts, colours, shapes and timing by hand, right on the picture, and point at whatever still needs fixing.
 
 It reviews finished videos too. Click the exact spot that feels off, drop a quick note, and Overshoot turns your notes into a review your agent (or teammate) can follow without guessing.
 
@@ -14,11 +14,20 @@ It is not an all-in-one video editor, and it doesn't try to be. It is for titles
 
 ## Grab It & Go
 
+### Mac
+
 1. Download the latest **`.dmg`** (or `.zip`) from **[GitHub Releases](https://github.com/followruhulamin/Overshoot/releases/latest)**.
 2. Drag **Overshoot** into your **Applications** folder.
 3. The first time you open it, macOS might pause and say it can't verify the app (we're not notarized with an Apple Developer account yet). Head to **System Settings › Privacy & Security** and click **Open Anyway**. You only have to do this once.
 
 Works on **macOS 13 or newer**, on Macs with **Apple silicon**.
+
+### Windows
+
+1. Download **[Overshoot_0.5.0_x64-setup.exe](https://github.com/followruhulamin/Overshoot/releases/download/v0.5.0/Overshoot_0.5.0_x64-setup.exe)** and open it.
+2. Windows may say that it protected your PC, because the installer isn't signed yet. Click **More info**, then **Run anyway**.
+
+Works on **Windows 10 and 11** (64-bit). It needs no administrator. Video goes through [ffmpeg](https://ffmpeg.org), which is part of the installer. Wherever you read `⌘` below, press `Ctrl`, and `Alt` for `⌥`.
 
 ---
 
@@ -33,7 +42,7 @@ Works on **macOS 13 or newer**, on Macs with **Apple silicon**.
 
 ### What you can do by hand
 
-- **Text:** any font on your Mac or your own font files, size, weight, colour, spacing, alignment and shadow.
+- **Text:** any font on your computer or your own font files, size, weight, colour, spacing, alignment and shadow.
 - **Shapes:** rectangle, ellipse, line, arrow, triangle, star and polygon.
 - **Motion:** 14 ready-made ways to arrive and leave, for a whole layer or word by word, plus keyframes for everything else.
 - **Timeline:** trim, split, reorder, snap, change speed and volume, and see the waves of your sound.

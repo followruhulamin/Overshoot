@@ -225,7 +225,11 @@ pub async fn check_for_update(app: AppHandle, pending: State<'_, PendingUpdate>)
     let current_version = env!("CARGO_PKG_VERSION").to_string();
     let updater = app.updater().map_err(|e| format!("Could not initialize updater: {e}"))?;
 
-    match updater.check().await {
+    // The signed updates are for Macs only. On Windows the list of releases on GitHub tells what is new,
+    // and the person downloads the installer.
+    let found = if cfg!(windows) { Err("The releases on GitHub could not be read.".to_string()) } else { updater.check().await.map_err(|error| error.to_string()) };
+
+    match found {
         Ok(Some(update)) => {
             let version = clean_version(&update.version);
             let body = update.body.clone();

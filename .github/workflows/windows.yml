@@ -38,6 +38,7 @@ jobs:
       - name: Tests of the window code
         run: node --test (Get-ChildItem tests/*.test.js)
       - name: Tests of the Rust code
+        if: always()
         run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Build the app for a test in its window
         if: always()
@@ -74,6 +75,21 @@ jobs:
           if (-not $app.HasExited) { Stop-Process $app -Force }
           Get-Content shots/window.log, shots/errors.log -Encoding utf8
           if ($log -notmatch '"done"' -or $log -match '"error') { exit 1 }
+      - name: The command for agents, in PowerShell and in Git Bash
+        if: always()
+        run: |
+          $root = (Get-ChildItem $env:TEMP -Filter 'overshoot-*' -Directory | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-ChildItem | Select-Object -First 1).FullName
+          Set-Location $root
+          Get-ChildItem .overshoot
+          $said = .overshoot\cli look clip.html 0.5
+          if ($LASTEXITCODE -or "$said" -notmatch 'png|jpg') { throw "PowerShell: $LASTEXITCODE $said" }
+          $said
+          $said = & 'C:\Program Files\Git\bin\bash.exe' -c '.overshoot/cli look clip.html 0.5'
+          if ($LASTEXITCODE -or "$said" -notmatch 'png|jpg') { throw "Git Bash: $LASTEXITCODE $said" }
+          $said
+          .overshoot\cli nonsense
+          if (-not $LASTEXITCODE) { throw 'A mistake has to be a failure.' }
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

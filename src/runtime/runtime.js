@@ -151,7 +151,9 @@ async function preview(video) {
   if (!url || url.origin !== location.origin || url.pathname.startsWith('/__overshoot/')) return;
   const path = decodeURIComponent(url.pathname.slice(1));
   const copy = await fetch(`/__overshoot/preview?path=${encodeURIComponent(path)}`).then((answer) => (answer.ok ? answer.json() : null), () => null);
-  if (copy && (video.getAttribute('src') ?? own) === own) video.src = copy;
+  if (!copy || (video.getAttribute('src') ?? own) !== own) return;
+  excused.add(`<video> could not load /${path}`);
+  video.src = copy;
 }
 
 /** The files that something else stands in for, by their element. */

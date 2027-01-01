@@ -25,7 +25,10 @@ addEventListener('load', async () => {
     await until('the composition is on the stage', () => editor.state.comp?.duration === 2 && document.querySelector('#paper iframe'));
     await editor.go(1);
     await wait(1500);
-    report(`problems: ${JSON.stringify(await editor.page.call('about').then((about) => about.problems, (error) => String(error)))}`);
+    const problems = async () => (await editor.page.call('about')).problems;
+    await until('the page has no problems', async () => !(await problems()).length, 5000).catch(async () => {
+      throw new Error(`Problems: ${await problems()}`);
+    });
 
     // The layers are in the timeline, and one can be changed, taken back, and written to the file.
     const before = editor.state.doc.text;
